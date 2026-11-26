@@ -3,6 +3,8 @@
 namespace Platform\Webshop\Support;
 
 use Platform\Webshop\Models\AccessCode;
+use Platform\Webshop\Models\Order;
+use Platform\Webshop\Models\Setting;
 use Platform\Webshop\Models\DeliverySlot;
 use Platform\Webshop\Models\Product;
 use Platform\Webshop\Models\Shop;
@@ -127,6 +129,99 @@ final class Darstellung
             'invite_token'     => $c->invite_token,
             'prefill_company'  => $c->prefill_company,
             'prefill_stand_id' => $c->prefill_stand_id,
+        ];
+    }
+
+    public static function order(Order $o, bool $details = false): array
+    {
+        $out = [
+            'id'            => $o->id,
+            'uuid'          => $o->uuid,
+            'number'        => $o->number,
+            'status'        => $o->status->value,
+            'status_label'  => $o->status->label(),
+            'company'       => $o->company,
+            'contact_name'  => $o->contact_name,
+            'email'         => $o->email,
+            'phone'         => $o->phone,
+            'stand_number'  => $o->stand_number,
+            'total'         => Money::toEuro($o->total_cents),
+            'needs_invoice' => $o->needs_invoice,
+            'deliveries'    => $o->deliveries->map(fn ($d) => $d->date->toDateString() . ' ' . $d->label)->all(),
+            'created_at'    => $o->created_at?->format('Y-m-d H:i'),
+            'paid_at'       => $o->paid_at?->format('Y-m-d H:i'),
+            'mail_status'   => $o->mail_status,
+        ];
+
+        if ($details) {
+            $out['notes']   = $o->notes;
+            $out['billing'] = $o->hasBillingAddress()
+                ? ['street' => $o->billing_street, 'zip' => $o->billing_zip, 'city' => $o->billing_city]
+                : null;
+            $out['cancelled_at']  = $o->cancelled_at?->format('Y-m-d H:i');
+            $out['cancel_reason'] = $o->cancel_reason;
+            $out['taxes'] = array_map(fn ($t) => [
+                'rate'  => $t['rate'],
+                'gross' => Money::toEuro($t['gross_cents']),
+                'net'   => Money::toEuro($t['net_cents']),
+                'vat'   => Money::toEuro($t['vat_cents']),
+            ], $o->tax_totals ?? []);
+            $out['deliveries'] = $o->deliveries->map(fn ($d) => [
+                'date'     => $d->date->toDateString(),
+                'label'    => $d->label,
+                'slot_id'  => $d->slot_id,
+                'subtotal' => Money::toEuro($d->subtotal_cents),
+                'items'    => $d->items->map(fn ($i) => [
+                    'name'       => $i->displayName(),
+                    'quantity'   => $i->quantity,
+                    'unit_price' => Money::toEuro($i->unit_price_cents),
+                    'tax_rate'   => $i->tax_rate,
+                    'total'      => Money::toEuro($i->line_total_cents),
+                ])->all(),
+            ])->all();
+            $out['payment'] = $o->payment ? [
+                'provider'    => $o->payment->provider,
+                'provider_id' => $o->payment->provider_id,
+                'mode'        => $o->payment->mode,
+                'status'      => $o->payment->status,
+                'method'      => $o->payment->method,
+                'refunded'    => Money::toEuro($o->payment->refunded_cents),
+            ] : null;
+        }
+
+        return $out;
+    }
+
+    public static function settings(Setting $s): array
+    {
+        $missing = [];
+
+        if (! $s->mollie_enabled || ! $s->mollieKey()) {
+            $missing[] = 'mollie';
+        }
+        if (! $s->frontend_url) {
+            $missing[] = 'frontend_url';
+        }
+        if (! $s->mail_channel_id) {
+            $missing[] = 'mail_channel_id';
+        }
+        foreach ($s->missingIssuerFields() as $f) {
+            $missing[] = "issuer.{$f}";
+        }
+
+        return [
+            'mollie_enabled'      => $s->mollie_enabled,
+            'mollie_mode'         => $s->mollie_mode,
+            'mollie_test_key_set' => filled($s->mollie_test_key),
+            'mollie_live_key_set' => filled($s->mollie_live_key),
+            'mail_channel_id'     => $s->mail_channel_id,
+            'issuer'              => $s->issuer(),
+            'frontend_url'        => $s->frontend_url,
+            'order_number_prefix' => $s->order_number_prefix,
+            'invoice_threshold'   => Money::toEuro($s->invoice_threshold_cents),
+            'receipt_footer'      => $s->receipt_footer,
+            'ready_for_orders'    => ! array_intersect($missing, ['mollie', 'frontend_url']),
+            'missing'             => $missing,
         ];
     }
 }

@@ -41,12 +41,26 @@ OLIVIA) sollen es ebenso nutzen.
 2. **Gast-API, Checkout, Mollie, Bestätigungsmail, Kaufbeleg** (bis 18.12.)
    Bestellung → Lieferungen je Slot → Positionen mit eingefrorenem Preis.
    Nummernkreis für Bestellnummern, gespeicherte Summen, paid_at mit Zeitzone.
+   *Stand 26.11.: fertig, 53 Tests. Gast-API `/api/webshop/guest/*` (shops, unlock, orders),
+   Webhook `/api/webshop/payment/webhook`, Beleg `/webshop/beleg/{uuid}` (signiert),
+   Werkzeuge `webshop.orders.GET`, `webshop.order.GET`, `webshop.settings.GET/PUT`.
+   Offen: Kunden-Storno (für die HERA aus) und Erstattung → Etappe 4.*
 3. **Gast-Frontend** auf webshop.culinaria-wuppertal.de (bis 23.12.)
 4. **Betrieb**: Bestellübersicht (Filter Slot/Stand/Status), Produktionsliste
    (Artikel × Slot), Lieferliste (je Slot nach Stand, Druck/CSV), CSV-Export,
    Storno/Erstattung im Backoffice (bis 25.01.)
 5. **Nach der HERA**: Lexware/Easybill, Einladungsmails für Einzelcodes,
    Rabattcodes, weitere Sprachen, DATEV.
+
+## Einrichtung einer Instanz (Etappe 2)
+
+- `.env` der Office-App: `WEBSHOP_GUEST_TEAM_ID` (Team der CULINARIA), optional
+  `WEBSHOP_MOLLIE_KEY` (nur Demo), `WEBSHOP_WITHOUT_PAYMENT=true` (nur Demo).
+- `webshop.settings.PUT`: Mollie-Schlüssel + `mollie_enabled`, `frontend_url`
+  (https://webshop.culinaria-wuppertal.de), `mail_channel_id` (CRM-Kanal Postmark),
+  `issuer` (Name + Anschrift sind Pflicht für den Kaufbeleg), ggf. `order_number_prefix`.
+- Frontend: Passport-Token wie bei PausePlus; Rücksprung nach Mollie auf
+  `{frontend_url}/bestellung/{uuid}` (oder eigene `return_url` auf derselben Domain).
 
 ## Fallen aus PausePlus, die hier von Anfang an vermieden werden
 

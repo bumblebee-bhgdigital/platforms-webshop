@@ -39,6 +39,7 @@ abstract class TestCase extends BaseTestCase
     {
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
         $app['config']->set('app.timezone', 'Europe/Berlin');
+        $app['config']->set('app.key', 'base64:' . base64_encode(str_repeat('k', 32)));
         $app['config']->set('webshop', require __DIR__ . '/../config/webshop.php');
     }
 

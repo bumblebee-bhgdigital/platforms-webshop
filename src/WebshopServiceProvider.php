@@ -19,6 +19,11 @@ class WebshopServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/webshop.php', 'webshop');
+
+        $this->app->bindIf(
+            \Platform\Webshop\Contracts\PaymentGateway::class,
+            \Platform\Webshop\Services\Payment\MollieGateway::class,
+        );
     }
 
     public function boot(): void
@@ -69,6 +74,7 @@ class WebshopServiceProvider extends ServiceProvider
             'ProductListTool', 'ProductCreateTool', 'ProductUpdateTool', 'ProductDeleteTool', 'ProductBulkCreateTool',
             'AccessCodeListTool', 'AccessCodeCreateTool', 'AccessCodeUpdateTool', 'AccessCodeDeleteTool',
             'StandListTool', 'StandBulkImportTool', 'StandDeleteTool',
+            'OrderListTool', 'OrderGetTool', 'SettingsGetTool', 'SettingsUpdateTool',
         ]);
 
         foreach (['allergens', 'additives'] as $art) {
@@ -100,6 +106,21 @@ class WebshopServiceProvider extends ServiceProvider
                     \Platform\Core\Routing\ModuleRouter::group('webshop', function () {
                         $this->loadRoutesFrom(__DIR__ . '/../routes/web.php');
                     });
+
+                    // Kaufbeleg über signierten Link – ohne Login.
+                    \Platform\Core\Routing\ModuleRouter::group('webshop', function () {
+                        $this->loadRoutesFrom(__DIR__ . '/../routes/public.php');
+                    }, requireAuth: false);
+
+                    // Mollie-Webhook – /api/webshop, ohne Auth.
+                    \Platform\Core\Routing\ModuleRouter::apiGroup('webshop', function () {
+                        $this->loadRoutesFrom(__DIR__ . '/../routes/api.php');
+                    }, requireAuth: false);
+
+                    // Gast-API fürs Shop-Frontend – /api/webshop/guest, Token (api.auth).
+                    \Platform\Core\Routing\ModuleRouter::apiGroup('webshop', function () {
+                        $this->loadRoutesFrom(__DIR__ . '/../routes/guest-api.php');
+                    }, requireAuth: true);
                 }
             }
         } catch (\Throwable $e) {
