@@ -1,0 +1,420 @@
+<?php
+
+namespace Platform\Webshop\Livewire;
+
+use Illuminate\Support\Collection;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+use Platform\Webshop\Enums\ShopStatus;
+use Platform\Webshop\Livewire\Concerns\NutztWerkzeuge;
+use Platform\Webshop\Models\AccessCode;
+use Platform\Webshop\Models\DeliverySlot;
+use Platform\Webshop\Models\Product;
+use Platform\Webshop\Models\Shop;
+use Platform\Webshop\Models\Stand;
+use Platform\Webshop\Support\Eingabe;
+use Platform\Webshop\Support\Money;
+
+/**
+ * Einrichtung einer Aktion: Stammdaten und Status, Lieferzeiten, Sortiment,
+ * Zugangscodes, Stände.
+ *
+ * Gelesen wird über die Models (Team-Scope), geschrieben über die
+ * Werkzeuge (NutztWerkzeuge) – dieselben Regeln wie per MCP.
+ */
+class ShopSetup extends Component
+{
+    use NutztWerkzeuge;
+
+    #[Locked]
+    public int $shopId;
+
+    /** Stammdaten */
+    public array $form = [];
+
+    /** Neue Lieferzeiten: Uhrzeiten "12:00, 13:00", Tage (leer = alle) */
+    public string $newTimes = '';
+
+    public array $newDates = [];
+
+    public ?string $newCapacity = null;
+
+    /** Sortiment: product_id => [in, price, max_quantity, is_active] */
+    public array $assortment = [];
+
+    /** Zugangscodes */
+    public string $newCode = '';
+
+    public string $newCodeLabel = '';
+
+    public ?string $newCodeCount = null;
+
+    /** Stände: "A12; Brautmoden Schmidt" je Zeile */
+    public string $standsText = '';
+
+    public bool $standsReplace = false;
+
+    public function mount(int $shop): void
+    {
+        $this->shopId = Shop::findOrFail($shop)->id;
+        $this->formLaden();
+        $this->sortimentLaden();
+    }
+
+    #[Computed]
+    public function shop(): Shop
+    {
+        return Shop::findOrFail($this->shopId);
+    }
+
+    protected function formLaden(): void
+    {
+        $s = $this->shop;
+
+        $this->form = [
+            'name'                 => $s->name,
+            'slug'                 => $s->slug,
+            'description'          => (string) $s->description,
+            'notice'               => (string) $s->notice,
+            'first_day'            => $s->first_day->toDateString(),
+            'last_day'             => $s->last_day->toDateString(),
+            'deadline_mode'        => $s->deadline_mode,
+            'order_deadline_at'    => $s->order_deadline_at?->format('Y-m-d\TH:i') ?? '',
+            'deadline_days_before' => $s->deadline_days_before !== null ? (string) $s->deadline_days_before : '',
+            'deadline_time'        => $s->deadline_time ? substr($s->deadline_time, 0, 5) : '23:59',
+            'cancellation_mode'    => $s->cancellation_mode,
+            'requires_stand'       => (bool) $s->requires_stand,
+            'stand_mode'           => $s->stand_mode,
+        ];
+    }
+
+    protected function sortimentLaden(): void
+    {
+        $imShop = $this->shop->products()->get()->keyBy('id');
+
+        $this->assortment = [];
+
+        foreach ($this->products as $p) {
+            $pivot = $imShop->get($p->id)?->pivot;
+
+            $this->assortment[$p->id] = [
+                'in'           => (bool) $pivot,
+                'price'        => Money::input($pivot?->price_cents),
+                'max_quantity' => $pivot?->max_quantity !== null ? (string) $pivot->max_quantity : '',
+                'is_active'    => $pivot ? (bool) $pivot->is_active : true,
+            ];
+        }
+    }
+
+    /** Alle Produkte des Teams – Sortimentsreihenfolge zuerst, dann nach Kategorie. */
+    #[Computed]
+    public function products(): Collection
+    {
+        $reihenfolge = $this->shop->products()->get()->mapWithKeys(fn ($p) => [$p->id => (int) $p->pivot->sort_order]);
+
+        return Product::query()
+            ->with(['category', 'variants'])
+            ->get()
+            ->sortBy(fn ($p) => [
+                $reihenfolge->has($p->id) ? 0 : 1,
+                $reihenfolge[$p->id] ?? 0,
+                $p->category?->sort_order ?? PHP_INT_MAX,
+                $p->sort_order,
+                $p->name,
+            ])
+            ->values();
+    }
+
+    #[Computed]
+    public function slots(): Collection
+    {
+        return DeliverySlot::query()->where('shop_id', $this->shopId)->orderBy('date')->orderBy('time_from')->get();
+    }
+
+    #[Computed]
+    public function codes(): Collection
+    {
+        return AccessCode::query()->where('shop_id', $this->shopId)->orderBy('id')->get();
+    }
+
+    #[Computed]
+    public function stands(): Collection
+    {
+        return Stand::query()->where('shop_id', $this->shopId)->orderBy('number_sort')->get();
+    }
+
+    /** Aktionstage für die Auswahl beim Anlegen von Lieferzeiten. */
+    #[Computed]
+    public function days(): array
+    {
+        $tage = [];
+
+        for ($d = $this->shop->first_day->copy(); $d->lte($this->shop->last_day) && count($tage) < 31; $d->addDay()) {
+            $tage[] = $d->toDateString();
+        }
+
+        return $tage;
+    }
+
+    /** Was zum Öffnen noch fehlt – damit niemand erst beim Klick davon erfährt. */
+    #[Computed]
+    public function openBlockers(): array
+    {
+        $fehlt = [];
+
+        if (! $this->slots->where('is_active', true)->count()) {
+            $fehlt[] = 'mindestens eine aktive Lieferzeit';
+        }
+        if (! $this->shop->products()->wherePivot('is_active', true)->where('webshop_products.is_active', true)->exists()) {
+            $fehlt[] = 'mindestens ein aktives Produkt im Sortiment';
+        }
+        if (! $this->codes->contains(fn ($c) => $c->isUsable())) {
+            $fehlt[] = 'ein gültiger Zugangscode (sonst kommt niemand hinein)';
+        }
+
+        return $fehlt;
+    }
+
+    // ---------------------------------------------------------------- Stammdaten
+
+    public function saveBasics(): void
+    {
+        $f = $this->form;
+
+        $args = [
+            'shop'              => $this->shopId,
+            'name'              => trim($f['name']),
+            'slug'              => trim($f['slug']) ?: null,
+            'description'       => trim($f['description']) ?: null,
+            'notice'            => trim($f['notice']) ?: null,
+            'first_day'         => $f['first_day'],
+            'last_day'          => $f['last_day'] ?: $f['first_day'],
+            'cancellation_mode' => $f['cancellation_mode'],
+            'requires_stand'    => (bool) $f['requires_stand'],
+            'stand_mode'        => $f['stand_mode'],
+        ];
+
+        if ($args['slug'] === null) {
+            unset($args['slug']);
+        }
+
+        if ($f['deadline_mode'] === Shop::DEADLINE_RELATIVE) {
+            if ($f['deadline_days_before'] === '' || ! ctype_digit((string) $f['deadline_days_before'])) {
+                $this->addError('basics', 'Bitte angeben, wie viele Tage vor dem ersten Aktionstag Bestellschluss ist.');
+
+                return;
+            }
+            $args['deadline_days_before'] = (int) $f['deadline_days_before'];
+            $args['deadline_time']        = $f['deadline_time'] ?: '23:59';
+        } else {
+            if (! $f['order_deadline_at']) {
+                $this->addError('basics', 'Bitte einen Bestellschluss angeben.');
+
+                return;
+            }
+            $args['order_deadline_at'] = str_replace('T', ' ', $f['order_deadline_at']);
+        }
+
+        if ($this->werkzeug('webshop.shops.PUT', $args, 'basics') !== null) {
+            unset($this->shop, $this->days);
+            $this->formLaden();
+            $this->gemeldet('Gespeichert.');
+        }
+    }
+
+    public function setStatus(string $status): void
+    {
+        if (! in_array($status, ShopStatus::values(), true)) {
+            return;
+        }
+
+        if ($this->werkzeug('webshop.shops.PUT', ['shop' => $this->shopId, 'status' => $status], 'status') !== null) {
+            unset($this->shop);
+            $this->gemeldet('Status: ' . ShopStatus::from($status)->label() . '.');
+        }
+    }
+
+    public function deleteShop()
+    {
+        if ($this->werkzeug('webshop.shops.DELETE', ['shop' => $this->shopId], 'status') !== null) {
+            return $this->redirectRoute('webshop.dashboard', navigate: true);
+        }
+    }
+
+    // ---------------------------------------------------------------- Lieferzeiten
+
+    public function addSlots(): void
+    {
+        try {
+            $zeiten = Eingabe::uhrzeiten($this->newTimes);
+        } catch (\InvalidArgumentException $e) {
+            $this->addError('slots', $e->getMessage());
+
+            return;
+        }
+
+        $args = ['shop' => $this->shopId, 'times' => $zeiten];
+
+        if ($this->newDates) {
+            $args['dates'] = array_values(array_intersect($this->newDates, $this->days));
+        }
+        if ($this->newCapacity !== null && $this->newCapacity !== '') {
+            $args['capacity'] = (int) $this->newCapacity;
+        }
+
+        $r = $this->werkzeug('webshop.slots.bulk.POST', $args, 'slots');
+
+        if ($r !== null) {
+            $this->newTimes = '';
+            $this->newDates = [];
+            unset($this->slots, $this->openBlockers);
+            $this->gemeldet($r['created_count'] . ' Lieferzeit(en) angelegt' . ($r['skipped'] ? ', ' . count($r['skipped']) . ' gab es schon' : '') . '.');
+        }
+    }
+
+    public function toggleSlot(int $id): void
+    {
+        $slot = DeliverySlot::query()->where('shop_id', $this->shopId)->findOrFail($id);
+
+        if ($this->werkzeug('webshop.slots.PUT', ['slot_id' => $slot->id, 'is_active' => ! $slot->is_active], 'slots') !== null) {
+            unset($this->slots, $this->openBlockers);
+        }
+    }
+
+    public function deleteSlot(int $id): void
+    {
+        $slot = DeliverySlot::query()->where('shop_id', $this->shopId)->findOrFail($id);
+
+        if ($this->werkzeug('webshop.slots.DELETE', ['slot_id' => $slot->id], 'slots') !== null) {
+            unset($this->slots, $this->openBlockers);
+        }
+    }
+
+    // ---------------------------------------------------------------- Sortiment
+
+    public function saveAssortment(): void
+    {
+        $items = [];
+
+        foreach ($this->products as $p) {
+            $a = $this->assortment[$p->id] ?? null;
+
+            if (! $a || empty($a['in'])) {
+                continue;
+            }
+
+            $preis = trim((string) ($a['price'] ?? ''));
+            $max   = trim((string) ($a['max_quantity'] ?? ''));
+
+            if ($max !== '' && (! ctype_digit($max) || (int) $max < 1)) {
+                $this->addError('assortment', "Höchstmenge bei „{$p->name}“ muss eine ganze Zahl ab 1 sein.");
+
+                return;
+            }
+
+            $items[] = [
+                'product_id'   => $p->id,
+                'price'        => $preis === '' ? null : $preis,
+                'max_quantity' => $max === '' ? null : (int) $max,
+                'is_active'    => (bool) ($a['is_active'] ?? true),
+            ];
+        }
+
+        $r = $this->werkzeug('webshop.shops.products.PUT', ['shop' => $this->shopId, 'mode' => 'replace', 'items' => $items], 'assortment');
+
+        if ($r !== null) {
+            unset($this->products, $this->openBlockers);
+            $this->sortimentLaden();
+            $this->gemeldet('Sortiment gespeichert: ' . count($items) . ' Produkte.');
+        }
+    }
+
+    // ---------------------------------------------------------------- Zugangscodes
+
+    public function addCode(): void
+    {
+        $args = ['shop' => $this->shopId, 'label' => trim($this->newCodeLabel) ?: null];
+
+        if ($this->newCodeCount !== null && $this->newCodeCount !== '') {
+            $args['count'] = (int) $this->newCodeCount;
+        } elseif (trim($this->newCode) !== '') {
+            $args['code'] = trim($this->newCode);
+        } else {
+            $this->addError('codes', 'Entweder einen Code eintragen (Sammelcode) oder eine Anzahl Einzelcodes.');
+
+            return;
+        }
+
+        $r = $this->werkzeug('webshop.access-codes.POST', $args, 'codes');
+
+        if ($r !== null) {
+            $this->newCode = $this->newCodeLabel = '';
+            $this->newCodeCount = null;
+            unset($this->codes, $this->openBlockers);
+            $this->gemeldet($r['created_count'] === 1 ? 'Code angelegt.' : "{$r['created_count']} Codes angelegt.");
+        }
+    }
+
+    public function toggleCode(int $id): void
+    {
+        $code = AccessCode::query()->where('shop_id', $this->shopId)->findOrFail($id);
+
+        if ($this->werkzeug('webshop.access-codes.PUT', ['access_code_id' => $code->id, 'revoked' => ! $code->revoked_at], 'codes') !== null) {
+            unset($this->codes, $this->openBlockers);
+        }
+    }
+
+    public function deleteCode(int $id): void
+    {
+        $code = AccessCode::query()->where('shop_id', $this->shopId)->findOrFail($id);
+
+        if ($this->werkzeug('webshop.access-codes.DELETE', ['access_code_id' => $code->id], 'codes') !== null) {
+            unset($this->codes, $this->openBlockers);
+        }
+    }
+
+    // ---------------------------------------------------------------- Stände
+
+    public function importStands(): void
+    {
+        $zeilen = Eingabe::staende($this->standsText);
+
+        if (! $zeilen) {
+            $this->addError('stands', 'Bitte Stände eintragen: eine Zeile je Stand, „Nummer; Firma“.');
+
+            return;
+        }
+
+        $r = $this->werkzeug('webshop.stands.bulk.POST', [
+            'shop' => $this->shopId, 'mode' => $this->standsReplace ? 'replace' : 'merge', 'stands' => $zeilen,
+        ], 'stands');
+
+        if ($r !== null) {
+            $this->standsText = '';
+            unset($this->stands);
+
+            $text = "{$r['created']} neu, {$r['updated']} aktualisiert" . ($r['deactivated'] ? ", {$r['deactivated']} deaktiviert" : '') . '.';
+
+            if ($r['failed']) {
+                $this->addError('stands', count($r['failed']) . ' Zeile(n) übersprungen: ' . collect($r['failed'])->map(fn ($f) => 'Zeile ' . ($f['index'] + 1) . ' – ' . $f['error'])->implode('; '));
+            }
+
+            $this->gemeldet('Stände: ' . $text);
+        }
+    }
+
+    public function deleteStand(int $id): void
+    {
+        $stand = Stand::query()->where('shop_id', $this->shopId)->findOrFail($id);
+
+        if ($this->werkzeug('webshop.stands.DELETE', ['stand_id' => $stand->id], 'stands') !== null) {
+            unset($this->stands);
+        }
+    }
+
+    public function render()
+    {
+        return view('webshop::livewire.shop-setup')->layout('platform::layouts.app');
+    }
+}

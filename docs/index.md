@@ -20,4 +20,4 @@ Bis zum **Bestellschluss** der Aktion wird angenommen, danach nicht mehr.
 - **Aktion → Produktion**: was die Küche je Lieferzeit herstellen muss.
 - **Aktion → Lieferliste**: je Lieferzeit, welcher Stand was bekommt.
 
-Mehr dazu unter [Bestellungen](bestellungen.md).
+Mehr dazu unter [Bestellungen](bestellungen.md) und [Aktion einrichten](einrichtung.md).

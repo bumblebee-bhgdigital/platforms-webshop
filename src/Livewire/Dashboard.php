@@ -5,6 +5,7 @@ namespace Platform\Webshop\Livewire;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
+use Platform\Webshop\Livewire\Concerns\NutztWerkzeuge;
 use Platform\Webshop\Models\Shop;
 
 /**
@@ -16,6 +17,40 @@ use Platform\Webshop\Models\Shop;
  */
 class Dashboard extends Component
 {
+    use NutztWerkzeuge;
+
+    public bool $showCreate = false;
+
+    public string $newName = '';
+
+    public string $newFirstDay = '';
+
+    public string $newLastDay = '';
+
+    public string $newDeadline = '';
+
+    public function create()
+    {
+        if (trim($this->newName) === '' || $this->newFirstDay === '' || $this->newDeadline === '') {
+            $this->addError('create', 'Name, erster Aktionstag und Bestellschluss sind Pflicht.');
+
+            return null;
+        }
+
+        $r = $this->werkzeug('webshop.shops.POST', [
+            'name'              => trim($this->newName),
+            'first_day'         => $this->newFirstDay,
+            'last_day'          => $this->newLastDay ?: $this->newFirstDay,
+            'order_deadline_at' => str_replace('T', ' ', $this->newDeadline),
+        ], 'create');
+
+        if ($r === null) {
+            return null;
+        }
+
+        return $this->redirectRoute('webshop.shops.setup', ['shop' => $r['id']], navigate: true);
+    }
+
     #[Computed]
     public function shops(): Collection
     {

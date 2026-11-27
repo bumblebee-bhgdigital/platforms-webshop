@@ -63,16 +63,7 @@
             </x-nx-stat-grid>
         </div>
 
-        <x-nx-tabs class="ws-no-print mb-0">
-            @foreach ($tabs as $key => [$label, $icon])
-                <button type="button" wire:click="$set('ansicht', '{{ $key }}')"
-                    class="flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors
-                        {{ $ansicht === $key ? 'border-[color:var(--nx-accent)] text-[color:var(--nx-text)]' : 'border-transparent text-[color:var(--nx-muted)] hover:text-[color:var(--nx-text)]' }}">
-                    @svg($icon, 'w-4 h-4')
-                    <span>{{ $label }}</span>
-                </button>
-            @endforeach
-        </x-nx-tabs>
+        @include('webshop::partials.shop-tabs', ['shop' => $shop, 'active' => $ansicht])
 
         {{-- Filter --}}
         <div class="ws-no-print flex flex-wrap items-end gap-3">

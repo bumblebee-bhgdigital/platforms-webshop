@@ -7,3 +7,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', \Platform\Webshop\Livewire\Dashboard::class)->name('webshop.dashboard');
 Route::get('/aktionen/{shop}', \Platform\Webshop\Livewire\ShopOrders::class)->whereNumber('shop')->name('webshop.shops.orders');
+Route::get('/aktionen/{shop}/einrichtung', \Platform\Webshop\Livewire\ShopSetup::class)->whereNumber('shop')->name('webshop.shops.setup');
+Route::get('/artikel', \Platform\Webshop\Livewire\Products::class)->name('webshop.products');
+Route::get('/einstellungen', \Platform\Webshop\Livewire\Settings::class)->name('webshop.settings');

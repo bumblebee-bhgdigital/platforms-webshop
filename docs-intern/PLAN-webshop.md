@@ -37,7 +37,12 @@ OLIVIA) sollen es ebenso nutzen.
 
 1. **Datenmodell, Pflege, MCP-Werkzeuge** – Aktionen, Lieferzeiten, Kategorien,
    Produkte (Sorten, Kennzeichnung), Sortiment je Aktion, Zugangscodes, Stände.
-   *Stand 26.11.: Modelle, Dienste, 31 Werkzeuge, 22 Tests fertig. Offen: Pflegeoberfläche im Backoffice.*
+   *Stand 26.11.: Modelle, Dienste, 31 Werkzeuge, 22 Tests fertig.*
+   *Stand 27.11.: Pflegeoberfläche gebaut – Neue Aktion, Einrichtung (Status, Stammdaten,
+   Lieferzeiten, Sortiment, Codes, Stände), Artikel, Einstellungen. Schreibt über die
+   Werkzeuge (`NutztWerkzeuge`), damit dieselben Regeln gelten wie per MCP. Nicht
+   gebaut: Kategorien umsortieren/umbenennen und Allergen-/Zusatzstoff-Liste pflegen
+   (beides per MCP). Noch nicht im Browser gesehen.*
 2. **Gast-API, Checkout, Mollie, Bestätigungsmail, Kaufbeleg** (bis 18.12.)
    Bestellung → Lieferungen je Slot → Positionen mit eingefrorenem Preis.
    Nummernkreis für Bestellnummern, gespeicherte Summen, paid_at mit Zeitzone.

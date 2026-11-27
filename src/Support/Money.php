@@ -46,4 +46,10 @@ final class Money
     {
         return number_format($cents / 100, 2, ',', '.') . ' €';
     }
+
+    /** Für Eingabefelder: "3,50" – ohne Tausenderpunkt und Währung, damit es so wieder eingelesen werden kann. */
+    public static function input(?int $cents): string
+    {
+        return $cents === null ? '' : number_format($cents / 100, 2, ',', '');
+    }
 }
