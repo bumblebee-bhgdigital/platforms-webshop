@@ -49,6 +49,16 @@ OLIVIA) sollen es ebenso nutzen.
 4. **Betrieb**: Bestellübersicht (Filter Slot/Stand/Status), Produktionsliste
    (Artikel × Slot), Lieferliste (je Slot nach Stand, Druck/CSV), CSV-Export,
    Storno/Erstattung im Backoffice (bis 25.01.)
+   *Stand 27.11.: Dienste, Werkzeuge und Oberfläche gebaut, 68 Tests; Oberfläche noch
+   nicht im Browser gesehen (demo-Einbau wartet auf den Repo-Zugriff von Forge).
+   Storno/Erstattung (`OrderCanceller`, Tabelle `webshop_refunds`), externe Erstattung
+   und Rückbuchung aus Mollie, Zahlung nach Storno → automatische Erstattung,
+   Kunden-Storno `POST /guest/orders/{uuid}/cancel` (mit E-Mail), Seite
+   `/webshop/aktionen/{id}` mit Bestellungen/Produktion/Lieferliste, Druck, CSV.
+   Werkzeuge `webshop.order.cancel.POST`, `webshop.order.refund.POST`,
+   `webshop.production.GET`, `webshop.deliveries.GET`. Teilerstattung einzelner
+   Positionen bewusst nicht (dann stünde eine bezahlte Bestellung mit fehlendem Geld
+   auf der Lieferliste).*
 5. **Nach der HERA**: Lexware/Easybill, Einladungsmails für Einzelcodes,
    Rabattcodes, weitere Sprachen, DATEV.
 

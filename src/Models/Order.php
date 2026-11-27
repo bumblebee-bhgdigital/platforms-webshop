@@ -29,7 +29,7 @@ class Order extends Model
         'company', 'contact_name', 'email', 'phone', 'notes',
         'billing_street', 'billing_zip', 'billing_city',
         'total_cents', 'tax_totals', 'needs_invoice', 'legal_accepted_at',
-        'paid_at', 'cancelled_at', 'cancel_reason', 'mail_status', 'mail_sent_at',
+        'paid_at', 'cancelled_at', 'cancel_reason', 'cancelled_by', 'mail_status', 'mail_sent_at', 'cancel_mail_status',
     ];
 
     protected $casts = [
@@ -80,6 +80,11 @@ class Order extends Model
     public function payment(): HasOne
     {
         return $this->hasOne(Payment::class, 'order_id')->latestOfMany();
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(Refund::class, 'order_id')->orderBy('id');
     }
 
     public function hasBillingAddress(): bool

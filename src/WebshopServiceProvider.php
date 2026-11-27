@@ -74,7 +74,8 @@ class WebshopServiceProvider extends ServiceProvider
             'ProductListTool', 'ProductCreateTool', 'ProductUpdateTool', 'ProductDeleteTool', 'ProductBulkCreateTool',
             'AccessCodeListTool', 'AccessCodeCreateTool', 'AccessCodeUpdateTool', 'AccessCodeDeleteTool',
             'StandListTool', 'StandBulkImportTool', 'StandDeleteTool',
-            'OrderListTool', 'OrderGetTool', 'SettingsGetTool', 'SettingsUpdateTool',
+            'OrderListTool', 'OrderGetTool', 'OrderCancelTool', 'OrderRefundTool', 'ProductionListTool', 'DeliveryListTool',
+            'SettingsGetTool', 'SettingsUpdateTool',
         ]);
 
         foreach (['allergens', 'additives'] as $art) {

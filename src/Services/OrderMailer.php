@@ -41,6 +41,34 @@ class OrderMailer
         return $status;
     }
 
+    /**
+     * Storno-Mail. Was zur Erstattung drinsteht, kommt aus der Zahlung, wie sie
+     * JETZT ist – erst nach dem Erstattungsversuch aufrufen.
+     */
+    public function cancellation(Order $order): string
+    {
+        $order->loadMissing(['shop', 'deliveries']);
+        $payment = $order->payment()->withoutGlobalScope('team')->first();
+
+        $bezahlt   = $payment && $payment->status === 'paid' ? $payment->amount_cents : 0;
+        $erstattet = $payment ? min($payment->refunded_cents, $bezahlt) : 0;
+
+        $status = $this->senden(
+            $order,
+            "Storno deiner Bestellung {$order->number} – {$order->shop->name}",
+            'webshop::emails.order-cancellation',
+            [
+                'issuer'    => \Platform\Webshop\Models\Setting::forTeam((int) $order->team_id)->issuer(),
+                'erstattet' => $erstattet,
+                'offen'     => max(0, $bezahlt - $erstattet),
+            ],
+        );
+
+        $order->forceFill(['cancel_mail_status' => $status])->save();
+
+        return $status;
+    }
+
     /** Signierter, unbefristeter Link auf den Kaufbeleg. */
     public static function belegLink(Order $order): ?string
     {

@@ -66,7 +66,7 @@ class Checkout
         } catch (\Throwable $e) {
             Log::warning('[Webshop] Zahlung konnte nicht angelegt werden', ['order' => $order->number, 'error' => $e->getMessage()]);
 
-            $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now(), 'cancel_reason' => 'payment_create_failed']);
+            $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now(), 'cancelled_by' => 'payment', 'cancel_reason' => 'payment_create_failed']);
             PaymentSync::codeFreigeben($order);
 
             throw new OrderException('Die Bezahlung konnte nicht gestartet werden. Bitte versuch es noch einmal.', 'payment_failed');

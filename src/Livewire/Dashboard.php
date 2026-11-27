@@ -10,8 +10,9 @@ use Platform\Webshop\Models\Shop;
 /**
  * Startseite des Moduls: die Aktionen des Teams.
  *
- * Vorläufig nur lesend – Anlegen und Pflegen laufen in Etappe 1 über die
- * MCP-Werkzeuge (webshop.*), die Pflegeoberfläche folgt.
+ * Anlegen und Pflegen laufen über die MCP-Werkzeuge (webshop.*), die
+ * Pflegeoberfläche folgt. Ein Klick auf eine Aktion öffnet den Betrieb
+ * (Bestellungen, Produktion, Lieferliste).
  */
 class Dashboard extends Component
 {
@@ -19,7 +20,8 @@ class Dashboard extends Component
     public function shops(): Collection
     {
         return Shop::query()
-            ->withCount(['slots', 'products', 'stands', 'accessCodes'])
+            ->withCount(['slots', 'products', 'stands', 'accessCodes',
+                'orders as confirmed_orders_count' => fn ($q) => $q->where('status', \Platform\Webshop\Enums\OrderStatus::Confirmed->value)])
             ->orderByDesc('first_day')
             ->get();
     }

@@ -35,6 +35,20 @@ class MollieGateway implements PaymentGateway
         return $this->state($this->client($apiKey)->payments->get($paymentId));
     }
 
+    public function refund(string $apiKey, string $paymentId, int $amountCents, string $currency, string $description): string
+    {
+        $payment = $this->client($apiKey)->payments->get($paymentId);
+
+        if (! $payment->canBeRefunded()) {
+            throw new \RuntimeException('Mollie: Die Zahlung ist nicht (mehr) erstattbar.');
+        }
+
+        return $payment->refund([
+            'amount'      => ['currency' => $currency, 'value' => number_format($amountCents / 100, 2, '.', '')],
+            'description' => $description,
+        ])->id;
+    }
+
     protected function state(MolliePayment $p): PaymentState
     {
         return new PaymentState(

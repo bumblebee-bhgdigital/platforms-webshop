@@ -160,6 +160,16 @@ final class Darstellung
                 : null;
             $out['cancelled_at']  = $o->cancelled_at?->format('Y-m-d H:i');
             $out['cancel_reason'] = $o->cancel_reason;
+            $out['cancelled_by']  = $o->cancelled_by;
+            $out['cancel_mail_status'] = $o->cancel_mail_status;
+            $out['refunds'] = $o->relationLoaded('refunds') ? $o->refunds->map(fn ($r) => [
+                'amount'     => Money::toEuro($r->amount_cents),
+                'status'     => $r->status,
+                'source'     => $r->source,
+                'reason'     => $r->reason,
+                'error'      => $r->error,
+                'created_at' => $r->created_at?->format('Y-m-d H:i'),
+            ])->all() : [];
             $out['taxes'] = array_map(fn ($t) => [
                 'rate'  => $t['rate'],
                 'gross' => Money::toEuro($t['gross_cents']),

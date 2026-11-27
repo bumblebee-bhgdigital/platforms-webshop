@@ -41,6 +41,7 @@ class OrderGetTool extends WebshopTool
             ->with([
                 'deliveries' => fn ($q) => $q->withoutGlobalScope('team')->with(['items' => fn ($i) => $i->withoutGlobalScope('team')]),
                 'payment'    => fn ($q) => $q->withoutGlobalScope('team'),
+                'refunds'    => fn ($q) => $q->withoutGlobalScope('team'),
             ])
             ->firstOrFail();
 

@@ -6,3 +6,4 @@ use Illuminate\Support\Facades\Route;
 // Route-Namen daher voll qualifiziert ('webshop.*').
 
 Route::get('/', \Platform\Webshop\Livewire\Dashboard::class)->name('webshop.dashboard');
+Route::get('/aktionen/{shop}', \Platform\Webshop\Livewire\ShopOrders::class)->whereNumber('shop')->name('webshop.shops.orders');

@@ -175,4 +175,29 @@ class GastApiTest extends TestCase
 
         $this->assertSame('confirmed', Order::where('uuid', $r->json('order_uuid'))->first()->status->value);
     }
+
+    public function test_kunden_storno_braucht_schalter_und_passende_email(): void
+    {
+        $r = $this->postJson('/api/webshop/guest/orders', $this->eingabe(['shop' => 'hera-2027']))->assertCreated();
+        $uuid = $r->json('order_uuid');
+        $this->mollie->setStatus('tr_test1', 'paid');
+
+        $this->getJson("/api/webshop/guest/orders/{$uuid}")->assertJsonPath('data.cancellable', false);
+        $this->postJson("/api/webshop/guest/orders/{$uuid}/cancel", ['email' => 'maria@example.org'])
+            ->assertStatus(422)->assertJsonPath('code', 'cancellation_not_allowed');
+
+        $this->shop->update(['cancellation_mode' => 'until_deadline']);
+        $this->getJson("/api/webshop/guest/orders/{$uuid}")->assertJsonPath('data.cancellable', true);
+
+        $this->postJson("/api/webshop/guest/orders/{$uuid}/cancel", ['email' => 'jemand@anders.de'])->assertNotFound();
+
+        $this->postJson("/api/webshop/guest/orders/{$uuid}/cancel", ['email' => ' MARIA@example.org '])
+            ->assertOk()
+            ->assertJsonPath('refund', 'refunded')
+            ->assertJsonPath('refunded', 41.5);
+
+        $this->getJson("/api/webshop/guest/orders/{$uuid}")
+            ->assertJsonPath('data.status', 'cancelled')
+            ->assertJsonPath('data.cancellable', false);
+    }
 }

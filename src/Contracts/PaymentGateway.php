@@ -22,4 +22,11 @@ interface PaymentGateway
 
     /** Aktuellen Stand einer Zahlung holen. */
     public function fetch(string $apiKey, string $paymentId): PaymentState;
+
+    /**
+     * Betrag einer bezahlten Zahlung erstatten. Wirft, wenn der Anbieter ablehnt.
+     *
+     * @return string ID der Erstattung beim Anbieter
+     */
+    public function refund(string $apiKey, string $paymentId, int $amountCents, string $currency, string $description): string;
 }

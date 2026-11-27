@@ -73,6 +73,11 @@ class Shop extends Model
         return $this->hasMany(Stand::class, 'shop_id')->orderBy('number_sort');
     }
 
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'shop_id');
+    }
+
     public function accessCodes(): HasMany
     {
         return $this->hasMany(AccessCode::class, 'shop_id');

@@ -14,6 +14,7 @@ use Platform\Webshop\Models\Order;
 use Platform\Webshop\Models\Product;
 use Platform\Webshop\Models\Shop;
 use Platform\Webshop\Services\Checkout;
+use Platform\Webshop\Services\OrderCanceller;
 use Platform\Webshop\Services\OrderMailer;
 use Platform\Webshop\Services\Payment\PaymentSync;
 use Platform\Webshop\Support\Money;
@@ -212,6 +213,8 @@ class GuestController
             'company'      => $order->company,
             'total'        => Money::toEuro($order->total_cents),
             'receipt_url'  => $order->status === OrderStatus::Confirmed ? OrderMailer::belegLink($order) : null,
+            // Darf der Kunde selbst stornieren? Für die HERA nie (Schalter aus).
+            'cancellable'  => $order->status === OrderStatus::Confirmed && $order->shop->isCancellableByCustomer(),
             'deliveries'   => $order->deliveries->map(fn ($d) => [
                 'date'  => $d->date->toDateString(),
                 'label' => $d->label,
@@ -222,6 +225,37 @@ class GuestController
                 ])->values(),
             ])->values(),
         ]]);
+    }
+
+    /**
+     * Storno durch den Kunden. Die uuid allein reicht nicht – sie steht in der
+     * Rücksprung-URL und damit im Browserverlauf. Die E-Mail-Adresse der
+     * Bestellung muss dazu passen.
+     */
+    public function cancelOrder(Request $request, string $uuid, OrderCanceller $canceller): JsonResponse
+    {
+        $data = $request->validate(['email' => 'required|string|max:255']);
+
+        $order = Order::withoutGlobalScope('team')
+            ->where('team_id', $this->teamId())
+            ->where('uuid', $uuid)
+            ->first();
+
+        if (! $order || ! hash_equals(mb_strtolower(trim($order->email)), mb_strtolower(trim($data['email'])))) {
+            return response()->json(['message' => 'Bestellung nicht gefunden.', 'code' => 'not_found'], 404);
+        }
+
+        try {
+            $r = $canceller->byCustomer($order);
+        } catch (OrderException $e) {
+            return response()->json(['message' => $e->getMessage(), 'code' => $e->errorCode], 422);
+        }
+
+        return response()->json([
+            'status'   => 'cancelled',
+            'refund'   => $r['refund'],
+            'refunded' => Money::toEuro($r['refund_cents']),
+        ]);
     }
 
     protected function shopKopf(Shop $s): array
