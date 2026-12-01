@@ -2,13 +2,11 @@
 
 namespace Platform\Webshop\Livewire;
 
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\WithPagination;
 use Platform\Webshop\Enums\OrderStatus;
 use Platform\Webshop\Exceptions\OrderException;
 use Platform\Webshop\Models\Order;
@@ -27,8 +25,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ShopOrders extends Component
 {
-    use WithPagination;
-
     #[Locked]
     public int $shopId;
 
@@ -36,17 +32,19 @@ class ShopOrders extends Component
     #[Url(as: 'ansicht')]
     public string $ansicht = 'bestellungen';
 
+    /**
+     * '' = alle, sonst ein Bestellstatus – oder 'rechnung' für bezahlte
+     * Bestellungen über der Rechnungsgrenze. Wie in PausePlus stehen
+     * standardmäßig alle da; Stornos treten in der Liste zurück.
+     */
     #[Url(as: 'status')]
-    public string $status = 'confirmed';
+    public string $status = '';
 
     #[Url(as: 'slot')]
     public string $lieferzeit = '';
 
     #[Url(as: 'q')]
     public string $search = '';
-
-    #[Url(as: 'rechnung')]
-    public bool $onlyInvoice = false;
 
     /** Geöffnete Bestellung (Detail-Modal). */
     #[Locked]
@@ -89,42 +87,35 @@ class ShopOrders extends Component
         if (! in_array($this->ansicht, ['bestellungen', 'produktion', 'lieferliste'], true)) {
             $this->ansicht = 'bestellungen';
         }
-
-        // Vom Dashboard: ?bestellung=ID öffnet sie gleich. Unbekannt oder aus
-        // einer anderen Aktion – dann eben die Liste.
-        if ($id = request()->integer('bestellung')) {
-            if (Order::query()->where('shop_id', $this->shopId)->whereKey($id)->exists()) {
-                $this->openDetail($id);
-            }
-        }
     }
 
-    public function updating($name): void
-    {
-        if (in_array($name, ['status', 'lieferzeit', 'search', 'onlyInvoice'], true)) {
-            $this->resetPage();
-        }
-    }
-
+    /**
+     * Bestellungen je Lieferzeit – wie die Buchungen je Pause in PausePlus.
+     *
+     * Eine Bestellung mit zwei Lieferzeiten steht in beiden Karten, jeweils
+     * mit dem, was zu DIESER Zeit kommt. Lieferzeiten ohne Bestellung stehen
+     * trotzdem da (sofern aktiv), damit man sieht, dass sie leer sind.
+     * Gruppiert über die Slot-ID; ist der Slot gelöscht, über das, was in
+     * der Lieferung eingefroren ist.
+     *
+     * @return list<array{key:string, title:string, rows:list<array>, count:int, sum:int}>
+     */
     #[Computed]
-    public function orders(): LengthAwarePaginator
+    public function gruppen(): array
     {
+        $shop  = $this->shop;
+        $multi = $shop->isMultiDay();
+        $titel = fn ($date, string $label) => ($multi ? $date->locale('de')->isoFormat('dd, D. MMM') . ' · ' : '') . $label;
+
         $q = Order::query()
             ->where('shop_id', $this->shopId)
-            ->with(['deliveries', 'payment'])
-            ->orderByDesc('id');
+            ->with(['deliveries.items', 'payment'])
+            ->orderBy('created_at');
 
-        if ($this->status !== '' && in_array($this->status, OrderStatus::values(), true)) {
+        if ($this->status === 'rechnung') {
+            $q->where('status', OrderStatus::Confirmed->value)->where('needs_invoice', true);
+        } elseif ($this->status !== '' && in_array($this->status, OrderStatus::values(), true)) {
             $q->where('status', $this->status);
-        }
-
-        if ($this->onlyInvoice) {
-            $q->where('needs_invoice', true);
-        }
-
-        if ($this->lieferzeit !== '') {
-            [$date, $time, $label] = array_pad(explode('|', $this->lieferzeit, 3), 3, null);
-            $q->whereHas('deliveries', fn ($d) => $d->whereDate('date', $date)->where('time_from', 'like', $time . '%')->where('label', $label));
         }
 
         if (($s = trim($this->search)) !== '') {
@@ -136,7 +127,42 @@ class ShopOrders extends Component
                 ->orWhere('stand_number', 'like', $like));
         }
 
-        return $q->paginate(50);
+        $gruppen = [];
+
+        foreach ($shop->slots()->where('is_active', true)->orderBy('date')->orderBy('time_from')->get() as $slot) {
+            $gruppen['s' . $slot->id] = [
+                'key'   => 's' . $slot->id,
+                'sort'  => $slot->date->format('Y-m-d') . substr((string) $slot->time_from, 0, 5),
+                'title' => $titel($slot->date, $slot->displayLabel()),
+                'rows'  => [], 'count' => 0, 'sum' => 0,
+            ];
+        }
+
+        foreach ($q->get() as $order) {
+            foreach ($order->deliveries as $d) {
+                $k = $d->slot_id ? 's' . $d->slot_id : 'x' . Auswertung::slotKey($d);
+
+                $gruppen[$k] ??= [
+                    'key'   => $k,
+                    'sort'  => $d->date->format('Y-m-d') . substr((string) $d->time_from, 0, 5),
+                    'title' => $titel($d->date, $d->label),
+                    'rows'  => [], 'count' => 0, 'sum' => 0,
+                ];
+
+                $gruppen[$k]['rows'][] = ['order' => $order, 'delivery' => $d];
+
+                // Wie „ohne Stornos“ in PausePlus: Storniertes steht in der
+                // Liste, zählt aber nicht mit.
+                if ($order->status !== OrderStatus::Cancelled) {
+                    $gruppen[$k]['count']++;
+                    $gruppen[$k]['sum'] += $d->subtotal_cents;
+                }
+            }
+        }
+
+        usort($gruppen, fn ($a, $b) => strcmp($a['sort'], $b['sort']));
+
+        return array_values($gruppen);
     }
 
     /** Kennzahlen: bezahlte Bestellungen und Umsatz, offene, stornierte, Rechnung nötig. */
@@ -151,6 +177,10 @@ class ShopOrders extends Component
             'pending'       => (clone $base)->where('status', OrderStatus::Pending->value)->count(),
             'cancelled'     => (clone $base)->where('status', OrderStatus::Cancelled->value)->count(),
             'needs_invoice' => (clone $base)->where('status', OrderStatus::Confirmed->value)->where('needs_invoice', true)->count(),
+            'deliveries'    => \Platform\Webshop\Models\OrderDelivery::query()
+                ->whereIn('order_id', (clone $base)->where('status', OrderStatus::Confirmed->value)->select('id'))
+                ->count(),
+            'slots'         => $this->shop->slots()->where('is_active', true)->count(),
         ];
     }
 
@@ -214,7 +244,7 @@ class ShopOrders extends Component
         }
 
         $this->showCancel = false;
-        unset($this->openOrder, $this->stats, $this->orders, $this->production, $this->deliveryList);
+        unset($this->openOrder, $this->stats, $this->gruppen, $this->production, $this->deliveryList);
 
         session()->flash('webshop.flash', match ($r['refund']) {
             'refunded'     => "Storniert, {$this->euro($r['refund_cents'])} erstattet.",

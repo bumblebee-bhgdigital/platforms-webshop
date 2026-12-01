@@ -26,6 +26,24 @@
             ['label' => 'Aktionen', 'href' => route('webshop.shops.index')],
             ['label' => $shop->name],
         ]">
+            @if ($ansicht === 'bestellungen')
+                <x-slot name="left">
+                    <div class="flex items-center gap-2">
+                        <div class="w-44">
+                            <x-nx-input-select name="status" size="sm" wire:model.live="status" :nullable="true" nullLabel="Alle Status"
+                                :options="[
+                                    ['value' => 'confirmed', 'label' => 'Bezahlt'],
+                                    ['value' => 'pending', 'label' => 'Zahlung offen'],
+                                    ['value' => 'cancelled', 'label' => 'Storniert'],
+                                    ['value' => 'rechnung', 'label' => 'Rechnung nötig'],
+                                ]" />
+                        </div>
+                        <div class="w-56">
+                            <x-nx-input-text name="search" size="sm" wire:model.live.debounce.300ms="search" placeholder="Firma, Stand, Nummer …" />
+                        </div>
+                    </div>
+                </x-slot>
+            @endif
             @if ($ansicht !== 'bestellungen')
                 <x-nx-button onclick="window.print()">
                     @svg('heroicon-o-printer', 'w-4 h-4')
@@ -55,84 +73,102 @@
             <x-nx-callout variant="success" class="ws-no-print">{{ session('webshop.flash') }}</x-nx-callout>
         @endif
 
-        <div class="ws-no-print">
-            <x-nx-stat-grid :cols="4">
-                <x-nx-stat label="Bezahlt" :value="$stats['confirmed']" :hint="$eur($stats['revenue_cents'])" />
-                <x-nx-stat label="Offen" :value="$stats['pending']" hint="Zahlung läuft" />
-                <x-nx-stat label="Storniert" :value="$stats['cancelled']" />
-                <x-nx-stat label="Rechnung nötig" :value="$stats['needs_invoice']" :hint="'über ' . $eur(\Platform\Webshop\Models\Setting::forTeam($shop->team_id)->invoice_threshold_cents)" />
-            </x-nx-stat-grid>
-        </div>
+        @include('webshop::partials.shop-kopf', ['shop' => $shop, 'active' => $ansicht])
 
-        @include('webshop::partials.shop-tabs', ['shop' => $shop, 'active' => $ansicht])
+        {{-- Kennzahlen wie unter den Reitern eines Termins in PausePlus. Der
+             Hinweis steht in der Kachel, zu deren Zahl er gehört. --}}
+        <x-nx-stat-grid class="ws-no-print">
+            <x-nx-stat label="Bestellungen" :value="(string) $stats['confirmed']"
+                :hint="$stats['pending'] > 0 ? 'bezahlt · ' . $stats['pending'] . ' Zahlung' . ($stats['pending'] === 1 ? '' : 'en') . ' offen' : 'bezahlt'" />
+            <x-nx-stat label="Lieferungen" :value="(string) $stats['deliveries']" hint="an Stände" />
+            <x-nx-stat label="Umsatz" :value="$eur($stats['revenue_cents'])" hint="ohne Stornos" />
+            <x-nx-stat :label="$stats['slots'] === 1 ? 'Lieferzeit' : 'Lieferzeiten'" :value="(string) $stats['slots']"
+                :hint="$stats['needs_invoice'] > 0 ? $stats['needs_invoice'] . ' mit Rechnung nötig' : null" />
+        </x-nx-stat-grid>
 
-        {{-- Filter --}}
-        <div class="ws-no-print flex flex-wrap items-end gap-3">
-            @if ($ansicht === 'bestellungen')
-                <div class="w-40">
-                    <x-nx-input-select name="status" label="Status" size="sm" wire:model.live="status" :nullable="true" nullLabel="Alle"
-                        :options="[['value' => 'confirmed', 'label' => 'Bezahlt'], ['value' => 'pending', 'label' => 'Offen'], ['value' => 'cancelled', 'label' => 'Storniert']]" />
-                </div>
-            @endif
-            @if ($ansicht !== 'produktion')
+        @if ($ansicht === 'lieferliste')
+            <div class="ws-no-print flex flex-wrap items-end gap-3">
                 <div class="w-56">
                     <x-nx-input-select name="lieferzeit" label="Lieferzeit" size="sm" wire:model.live="lieferzeit" :nullable="true" nullLabel="Alle" :options="$slotOptions" />
                 </div>
-            @endif
-            @if ($ansicht === 'bestellungen')
-                <div class="min-w-[200px] flex-1">
-                    <x-nx-input-text name="search" label="Suche" size="sm" wire:model.live.debounce.300ms="search" placeholder="Nummer, Firma, Name, E-Mail, Stand" />
-                </div>
-                <div class="pb-1.5">
-                    <x-nx-input-checkbox name="onlyInvoice" label="nur Rechnung nötig" wire:model.live="onlyInvoice" />
-                </div>
-            @endif
-        </div>
+            </div>
+        @endif
 
         {{-- ============ Bestellungen ============ --}}
+        {{-- Je Lieferzeit eine Karte, wie die Buchungen je Pause in PausePlus. --}}
         @if ($ansicht === 'bestellungen')
-            <x-nx-card flush>
-                <x-nx-table>
-                    <x-nx-table-header>
-                        <x-nx-table-header-cell>Nummer</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Stand</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Firma / Kontakt</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Lieferzeiten</x-nx-table-header-cell>
-                        <x-nx-table-header-cell align="right">Summe</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Status</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Bestellt</x-nx-table-header-cell>
-                    </x-nx-table-header>
-                    <x-nx-table-body>
-                        @forelse ($this->orders as $o)
-                            <x-nx-table-row wire:key="o-{{ $o->id }}" wire:click="openDetail({{ $o->id }})" class="cursor-pointer">
-                                <x-nx-table-cell class="whitespace-nowrap font-medium tabular-nums">{{ $o->number }}</x-nx-table-cell>
-                                <x-nx-table-cell class="whitespace-nowrap">{{ $o->stand_number ?? '–' }}</x-nx-table-cell>
-                                <x-nx-table-cell>
-                                    <span class="font-medium text-[color:var(--nx-text)]">{{ $o->company ?: $o->contact_name }}</span>
-                                    @if ($o->company)<span class="block text-xs text-[color:var(--nx-faint)]">{{ $o->contact_name }}</span>@endif
-                                </x-nx-table-cell>
-                                <x-nx-table-cell class="text-xs text-[color:var(--nx-muted)]">
-                                    {{ $o->deliveries->map(fn ($d) => ($shop->isMultiDay() ? $d->date->format('d.m. ') : '') . $d->label)->join(', ') }}
-                                </x-nx-table-cell>
-                                <x-nx-table-cell align="right" class="whitespace-nowrap tabular-nums">
-                                    {{ $eur($o->total_cents) }}
-                                    @if ($o->payment?->refunded_cents)
-                                        <span class="block text-xs text-[color:var(--nx-danger)]">− {{ $eur($o->payment->refunded_cents) }}</span>
-                                    @endif
-                                </x-nx-table-cell>
-                                <x-nx-table-cell class="whitespace-nowrap">
-                                    <x-nx-badge :variant="$badge($o->status)">{{ $o->status->label() }}</x-nx-badge>
-                                    @if ($o->needs_invoice)<x-nx-badge variant="info">Rechnung</x-nx-badge>@endif
-                                </x-nx-table-cell>
-                                <x-nx-table-cell class="whitespace-nowrap text-xs tabular-nums text-[color:var(--nx-muted)]">{{ $o->created_at->format('d.m. H:i') }}</x-nx-table-cell>
-                            </x-nx-table-row>
-                        @empty
-                            <tr><td colspan="7"><x-nx-empty icon="heroicon-o-inbox">Keine Bestellungen für diese Auswahl.</x-nx-empty></td></tr>
-                        @endforelse
-                    </x-nx-table-body>
-                </x-nx-table>
-            </x-nx-card>
-            <div class="ws-no-print">{{ $this->orders->links() }}</div>
+            <div class="space-y-5">
+                @forelse ($this->gruppen as $g)
+                    <x-nx-card flush wire:key="g-{{ $g['key'] }}">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--nx-line)] px-4 py-3">
+                            @svg('heroicon-o-clock', 'w-4 h-4 shrink-0 text-[color:var(--nx-muted)]')
+                            <h2 class="m-0 text-sm font-semibold text-[color:var(--nx-text)]">{{ $g['title'] }}</h2>
+                            <span class="text-xs tabular-nums text-[color:var(--nx-faint)]">
+                                {{ $g['count'] }} {{ $g['count'] === 1 ? 'Bestellung' : 'Bestellungen' }} · {{ $eur($g['sum']) }}
+                            </span>
+                        </div>
+
+                        @if (count($g['rows']) === 0)
+                            <div class="px-4 py-4 text-xs text-[color:var(--nx-faint)]">
+                                {{ $status !== '' || trim($search) !== '' ? 'Keine Bestellungen für diese Auswahl.' : 'Noch keine Bestellungen für diese Lieferzeit.' }}
+                            </div>
+                        @else
+                            <x-nx-table>
+                                <x-nx-table-header>
+                                    <x-nx-table-header-cell compact>Firma / Kontakt</x-nx-table-header-cell>
+                                    <x-nx-table-header-cell compact>Stand</x-nx-table-header-cell>
+                                    <x-nx-table-header-cell compact align="right">Lieferung</x-nx-table-header-cell>
+                                    <x-nx-table-header-cell compact>Status</x-nx-table-header-cell>
+                                    <x-nx-table-header-cell compact>Bestellt am</x-nx-table-header-cell>
+                                    <x-nx-table-header-cell compact><span class="sr-only">Aktionen</span></x-nx-table-header-cell>
+                                </x-nx-table-header>
+                                <x-nx-table-body>
+                                    @foreach ($g['rows'] as $row)
+                                        @php [$o, $d] = [$row['order'], $row['delivery']]; @endphp
+                                        {{-- Stornos bleiben stehen, treten aber zurück: Sie zählen nicht mit. --}}
+                                        <x-nx-table-row compact wire:key="g-{{ $g['key'] }}-o-{{ $o->id }}"
+                                            wire:click="openDetail({{ $o->id }})"
+                                            class="group cursor-pointer {{ $o->status === \Platform\Webshop\Enums\OrderStatus::Cancelled ? 'opacity-60' : '' }}">
+                                            <x-nx-table-cell compact>
+                                                <span class="font-medium text-[color:var(--nx-text)]">{{ $o->company ?: $o->contact_name }}</span>
+                                                <span class="block text-xs text-[color:var(--nx-faint)]">{{ $o->company ? $o->contact_name . ' · ' : '' }}{{ $o->email }}</span>
+                                            </x-nx-table-cell>
+                                            <x-nx-table-cell compact class="whitespace-nowrap text-[color:var(--nx-muted)]">{{ $o->stand_number ?? '–' }}</x-nx-table-cell>
+                                            <x-nx-table-cell compact align="right" class="whitespace-nowrap tabular-nums text-[color:var(--nx-text)]">
+                                                {{ $d->items->count() }} Pos. · {{ $eur($d->subtotal_cents) }}
+                                            </x-nx-table-cell>
+                                            <x-nx-table-cell compact class="whitespace-nowrap">
+                                                <x-nx-badge :variant="$badge($o->status)">{{ $o->status->label() }}</x-nx-badge>
+                                                @if ($o->needs_invoice)<x-nx-badge variant="info">Rechnung</x-nx-badge>@endif
+                                            </x-nx-table-cell>
+                                            <x-nx-table-cell compact class="whitespace-nowrap text-[color:var(--nx-muted)]">
+                                                <span class="tabular-nums">{{ $o->created_at->format('d.m.Y') }}</span>
+                                                <span class="block text-xs tabular-nums text-[color:var(--nx-faint)]">{{ $o->created_at->format('H:i') }} Uhr · {{ $o->number }}</span>
+                                            </x-nx-table-cell>
+                                            <x-nx-table-cell compact align="right">
+                                                <div class="flex items-center justify-end gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+                                                    @if ($o->status === \Platform\Webshop\Enums\OrderStatus::Confirmed)
+                                                        <x-nx-button icon variant="ghost" :href="\Platform\Webshop\Services\OrderMailer::belegLink($o)" target="_blank" @click.stop title="Kaufbeleg">
+                                                            @svg('heroicon-o-document-text', 'w-4 h-4')
+                                                        </x-nx-button>
+                                                    @endif
+                                                    <x-nx-button icon variant="ghost" wire:click.stop="openDetail({{ $o->id }})" title="Öffnen">
+                                                        @svg('heroicon-o-chevron-right', 'w-4 h-4')
+                                                    </x-nx-button>
+                                                </div>
+                                            </x-nx-table-cell>
+                                        </x-nx-table-row>
+                                    @endforeach
+                                </x-nx-table-body>
+                            </x-nx-table>
+                        @endif
+                    </x-nx-card>
+                @empty
+                    <x-nx-card>
+                        <x-nx-empty icon="heroicon-o-clock">Noch keine Lieferzeiten oder Bestellungen für diese Aktion.</x-nx-empty>
+                    </x-nx-card>
+                @endforelse
+            </div>
         @endif
 
         {{-- ============ Produktion ============ --}}

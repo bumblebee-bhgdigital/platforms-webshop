@@ -32,7 +32,7 @@
     <x-ui-page-container width="contained">
     <div class="space-y-5">
 
-        @include('webshop::partials.shop-tabs', ['shop' => $shop, 'active' => 'einrichtung'])
+        @include('webshop::partials.shop-kopf', ['shop' => $shop, 'active' => 'einrichtung'])
 
         @if (session('webshop.flash'))
             <x-nx-callout variant="success">{{ session('webshop.flash') }}</x-nx-callout>
