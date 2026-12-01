@@ -4,11 +4,6 @@
     $payReady  = $st['mollie_enabled'] && ($st['mollie_mode'] === 'live' ? $st['mollie_live_key_set'] : $st['mollie_test_key_set']);
     $namen     = ['mollie' => 'Zahlung', 'frontend_url' => 'Shop', 'guest_api' => 'Shop', 'mail_channel_id' => 'Benachrichtigungen'];
     $fehltKat  = collect($st['missing'])->map(fn ($m) => $namen[$m] ?? 'Belege & Nummern')->unique()->values();
-
-    $klassen = fn (bool $ist) => 'flex w-full items-center gap-3 rounded-md p-2 text-left text-sm font-medium transition-colors '
-        . ($ist
-            ? 'bg-[color:var(--nx-active)] font-semibold text-[color:var(--nx-text)]'
-            : 'text-[color:var(--nx-text)] hover:bg-[color:var(--nx-hover)]');
 @endphp
 
 <x-ui-page>
@@ -16,26 +11,9 @@
         <x-ui-page-navbar title="Einstellungen" icon="heroicon-o-cog-6-tooth" />
     </x-slot>
 
-    {{-- Kategorien in der zweiten Leiste, wie bei PausePlus. Eigenes Markup
-         statt x-ui-sidebar-item: das hängt an der Alpine-Variable „collapsed“
-         der Hauptleiste, die es hier nicht gibt. Ein Punkt zeigt, wo für
-         Bestellungen noch etwas fehlt. --}}
     <x-slot name="sidebar">
         <x-ui-page-sidebar title="Einstellungen" width="w-64" :defaultOpen="true" side="left">
-            <div class="flex flex-col gap-4 p-3">
-                <div class="flex flex-col gap-1">
-                    <span class="px-1 pb-1 text-xs font-medium tracking-wide text-[color:var(--nx-faint)]">Einstellungen</span>
-                    @foreach ($kat as $key => $k)
-                        <button type="button" wire:click="$set('tab', '{{ $key }}')" class="{{ $klassen($tab === $key) }}">
-                            @svg($k['icon'], 'w-4 h-4 shrink-0 text-[color:var(--nx-muted)]')
-                            <span>{{ $k['label'] }}</span>
-                            @if ($this->fehltIn($key))
-                                <span class="ml-auto rounded-full" style="width: 8px; height: 8px; background: var(--nx-danger);" title="Hier fehlt noch etwas"></span>
-                            @endif
-                        </button>
-                    @endforeach
-                </div>
-            </div>
+            @include('webshop::partials.settings-nav', ['aktiv' => $tab, 'modus' => 'inline'])
         </x-ui-page-sidebar>
     </x-slot>
 

@@ -86,3 +86,4 @@ Links stehen die Bereiche, ein roter Punkt zeigt, wo noch etwas fehlt. Gespeiche
   - **Ohne Bezahlung testen**: Bestellungen gelten sofort als bezahlt. Nur zum Ausprobieren – sobald Mollie eingeschaltet ist und ein Schlüssel passt, wird wieder normal bezahlt.
 - **Belege & Nummern**: Angaben auf dem Kaufbeleg (Name und Anschrift sind Pflicht), Kürzel der Bestellnummer, Rechnungsgrenze (Vorgabe 250 €).
 - **Benachrichtigungen**: der E-Mail-Absender (Postmark-Kanal aus dem CRM). Ohne ihn gehen keine Mails raus.
+- **Allergene & Zusatzstoffe** (unter „Speisen“): die Kürzel, die du an den Artikeln auswählen kannst. Beim ersten Öffnen wird die Standard-Legende übernommen; „Standard-Legende ergänzen“ holt fehlende Einträge nach, ohne deine zu ändern. Ein umbenanntes Kürzel bleibt an den Artikeln; ein gelöschtes verschwindet dort.

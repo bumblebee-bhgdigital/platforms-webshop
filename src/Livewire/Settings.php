@@ -112,18 +112,27 @@ class Settings extends Component
         return Darstellung::settings($this->setting);
     }
 
-    /** Fehlt in dieser Kategorie noch etwas für Bestellungen? */
-    public function fehltIn(string $kategorie): bool
+    /**
+     * Kategorien, in denen für Bestellungen noch etwas fehlt – für die Punkte
+     * in der zweiten Leiste, auch auf der Seite Allergene & Zusatzstoffe.
+     *
+     * @return list<string>
+     */
+    public static function fehlendeKategorien(): array
     {
-        foreach ($this->status['missing'] as $m) {
-            foreach (self::KATEGORIEN[$kategorie]['fehlt'] ?? [] as $praefix) {
-                if (str_starts_with($m, $praefix)) {
-                    return true;
+        $missing = Darstellung::settings(Setting::forTeam((int) auth()->user()->currentTeam->id))['missing'];
+
+        return array_values(array_filter(array_keys(self::KATEGORIEN), function ($k) use ($missing) {
+            foreach ($missing as $m) {
+                foreach (self::KATEGORIEN[$k]['fehlt'] as $praefix) {
+                    if (str_starts_with($m, $praefix)) {
+                        return true;
+                    }
                 }
             }
-        }
 
-        return false;
+            return false;
+        }));
     }
 
     public function updatedTab(): void

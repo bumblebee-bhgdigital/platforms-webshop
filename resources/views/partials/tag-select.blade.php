@@ -47,7 +47,9 @@
                 @if ($isSel) @svg('heroicon-o-check', 'w-4 h-4') @endif
             </button>
         @empty
-            <p class="px-3 py-2 text-xs text-[color:var(--nx-muted)]">Noch keine Einträge angelegt.</p>
+            <p class="px-3 py-2 text-xs text-[color:var(--nx-muted)]">
+                Keine Einträge – bitte zuerst unter <a href="{{ route('webshop.settings.declarations') }}" class="underline" wire:navigate>Einstellungen → Allergene &amp; Zusatzstoffe</a> anlegen.
+            </p>
         @endforelse
     </div>
 </div>
