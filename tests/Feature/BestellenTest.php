@@ -340,7 +340,7 @@ class BestellenTest extends TestCase
 
     public function test_einstellungen_geben_schluessel_nie_heraus(): void
     {
-        $s = $this->ok('webshop.settings.PUT', ['mollie_live_key' => 'live_geheim', 'invoice_threshold' => '250,00']);
+        $s = $this->ok('webshop.settings.PUT', ['mollie_live_key' => 'live_geheim', 'invoice_threshold' => '250,00', 'guest_api_enabled' => true]);
 
         $this->assertTrue($s['mollie_live_key_set']);
         $this->assertStringNotContainsString('live_geheim', json_encode($s));

@@ -12,6 +12,7 @@ use Platform\Webshop\Models\Additive;
 use Platform\Webshop\Models\Allergen;
 use Platform\Webshop\Models\Order;
 use Platform\Webshop\Models\Product;
+use Platform\Webshop\Models\Setting;
 use Platform\Webshop\Models\Shop;
 use Platform\Webshop\Services\Checkout;
 use Platform\Webshop\Services\OrderCanceller;
@@ -22,8 +23,8 @@ use Platform\Webshop\Support\Money;
 /**
  * Gast-API für das Shop-Frontend (z. B. webshop.culinaria-wuppertal.de).
  *
- * Token-gesichert (api.auth). Das Team kommt fest aus der Config
- * (WEBSHOP_GUEST_TEAM_ID), nie aus der Anfrage – eine Instanz bedient genau
+ * Token-gesichert (api.auth). Das Team kommt aus den Einstellungen
+ * („Bestellseite verbinden“, sonst WEBSHOP_GUEST_TEAM_ID), nie aus der Anfrage – eine Instanz bedient genau
  * ein Team. Sortiment, Stände und Lieferzeiten gibt es erst nach gültigem
  * Zugangscode: Die Aktionen sind geschlossen.
  */
@@ -31,9 +32,9 @@ class GuestController
 {
     protected function teamId(): int
     {
-        $teamId = (int) config('webshop.guest_api.team_id');
+        $teamId = Setting::guestTeamId();
 
-        abort_if($teamId < 1, 503, 'Gast-API ist nicht konfiguriert.');
+        abort_if(! $teamId, 503, 'Gast-API ist nicht konfiguriert.');
 
         return $teamId;
     }

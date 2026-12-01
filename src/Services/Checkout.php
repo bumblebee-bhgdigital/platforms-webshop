@@ -18,9 +18,10 @@ use Platform\Webshop\Services\Payment\PaymentSync;
  * Bestellen und bezahlen in einem Zug: Bestellung annehmen, Zahlung bei
  * Mollie anlegen, Checkout-Link zurückgeben.
  *
- * Ohne Zahlungsanbieter wird gar nicht erst bestellt – es sei denn, die
- * Umgebung erlaubt es ausdrücklich (webshop.payment.without_payment, nur für
- * Entwicklung und Demo). Dann gilt die Bestellung sofort als bestätigt.
+ * Ohne Zahlungsanbieter wird gar nicht erst bestellt – es sei denn, das
+ * Team hat „Ohne Bezahlung testen“ eingeschaltet (oder die Umgebung erlaubt
+ * es, WEBSHOP_WITHOUT_PAYMENT). Dann gilt die Bestellung sofort als
+ * bestätigt. Ein gültiger Mollie-Schlüssel geht immer vor.
  */
 class Checkout
 {
@@ -37,8 +38,8 @@ class Checkout
     {
         $teamId   = (int) $shop->team_id;
         $key      = $this->keys->forTeam($teamId);
-        $ohne     = ! $key && config('webshop.payment.without_payment');
         $settings = Setting::forTeam($teamId);
+        $ohne     = ! $key && $settings->allowsWithoutPayment();
 
         if (! $key && ! $ohne) {
             throw new OrderException('Die Bezahlung ist gerade nicht möglich. Bitte versuch es später noch einmal.', 'payment_unavailable');

@@ -204,13 +204,18 @@ final class Darstellung
 
     public static function settings(Setting $s): array
     {
-        $missing = [];
+        $missing  = [];
+        $mollieOk = $s->mollie_enabled && $s->mollieKey();
+        $guestId  = Setting::guestTeamId();
 
-        if (! $s->mollie_enabled || ! $s->mollieKey()) {
+        if (! $mollieOk && ! $s->allowsWithoutPayment()) {
             $missing[] = 'mollie';
         }
         if (! $s->frontend_url) {
             $missing[] = 'frontend_url';
+        }
+        if ($guestId !== (int) $s->team_id) {
+            $missing[] = 'guest_api';
         }
         if (! $s->mail_channel_id) {
             $missing[] = 'mail_channel_id';
@@ -224,13 +229,18 @@ final class Darstellung
             'mollie_mode'         => $s->mollie_mode,
             'mollie_test_key_set' => filled($s->mollie_test_key),
             'mollie_live_key_set' => filled($s->mollie_live_key),
+            'without_payment'     => (bool) $s->without_payment,
+            'without_payment_active' => ! $mollieOk && $s->allowsWithoutPayment(),
             'mail_channel_id'     => $s->mail_channel_id,
             'issuer'              => $s->issuer(),
             'frontend_url'        => $s->frontend_url,
+            'guest_api_enabled'   => (bool) $s->guest_api_enabled,
+            'guest_api_active'    => $guestId === (int) $s->team_id,
+            'guest_api_from_env'  => Setting::guestTeamFromEnv(),
             'order_number_prefix' => $s->order_number_prefix,
             'invoice_threshold'   => Money::toEuro($s->invoice_threshold_cents),
             'receipt_footer'      => $s->receipt_footer,
-            'ready_for_orders'    => ! array_intersect($missing, ['mollie', 'frontend_url']),
+            'ready_for_orders'    => ! array_intersect($missing, ['mollie', 'frontend_url', 'guest_api']),
             'missing'             => $missing,
         ];
     }

@@ -76,10 +76,13 @@ Preisänderungen wirken nicht auf Bestellungen, die schon bezahlt sind.
 
 ## Einstellungen
 
-- **Mollie**: einschalten, Test- oder Echtbetrieb, Schlüssel. Gespeicherte Schlüssel werden nie angezeigt; ein leeres Feld behält sie.
-- **Adresse des Shops**: dorthin kommen Kunden nach dem Bezahlen zurück.
-- **E-Mail-Absender**: ein E-Mail-Kanal (Postmark) aus dem CRM.
-- **Angaben auf dem Kaufbeleg**: Name und Anschrift sind Pflicht.
-- **Kürzel der Bestellnummer** und **Rechnungsgrenze** (Vorgabe 250 €).
+Links stehen die Bereiche, ein roter Punkt zeigt, wo noch etwas fehlt. Gespeichert wird oben rechts, für alle Bereiche zusammen.
 
-Oben steht, ob noch etwas fehlt, damit Bestellungen angenommen werden können.
+- **Shop**
+  - **Adresse des Shops**: dorthin kommen Kunden nach dem Bezahlen zurück.
+  - **Bestellseite mit diesem Team verbinden**: Erst dann zeigt die Bestellseite die Aktionen dieses Teams. Es kann immer nur ein Team verbunden sein.
+- **Zahlung**
+  - **Mollie**: einschalten, Test- oder Echtbetrieb, Schlüssel. Gespeicherte Schlüssel werden nie angezeigt; ein leeres Feld behält sie.
+  - **Ohne Bezahlung testen**: Bestellungen gelten sofort als bezahlt. Nur zum Ausprobieren – sobald Mollie eingeschaltet ist und ein Schlüssel passt, wird wieder normal bezahlt.
+- **Belege & Nummern**: Angaben auf dem Kaufbeleg (Name und Anschrift sind Pflicht), Kürzel der Bestellnummer, Rechnungsgrenze (Vorgabe 250 €).
+- **Benachrichtigungen**: der E-Mail-Absender (Postmark-Kanal aus dem CRM). Ohne ihn gehen keine Mails raus.

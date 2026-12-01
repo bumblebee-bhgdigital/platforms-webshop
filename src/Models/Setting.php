@@ -19,13 +19,15 @@ class Setting extends Model
     protected $table = 'webshop_settings';
 
     protected $fillable = [
-        'team_id', 'mollie_enabled', 'mollie_mode', 'mollie_test_key', 'mollie_live_key',
-        'mail_channel_id', 'issuer', 'frontend_url', 'order_number_prefix',
+        'team_id', 'mollie_enabled', 'mollie_mode', 'mollie_test_key', 'mollie_live_key', 'without_payment',
+        'mail_channel_id', 'issuer', 'frontend_url', 'guest_api_enabled', 'order_number_prefix',
         'invoice_threshold_cents', 'receipt_footer',
     ];
 
     protected $casts = [
         'mollie_enabled'          => 'boolean',
+        'without_payment'         => 'boolean',
+        'guest_api_enabled'       => 'boolean',
         'mollie_test_key'         => 'encrypted',
         'mollie_live_key'         => 'encrypted',
         'mail_channel_id'         => 'integer',
@@ -37,6 +39,8 @@ class Setting extends Model
 
     protected $attributes = [
         'mollie_enabled'          => false,
+        'without_payment'         => false,
+        'guest_api_enabled'       => false,
         'mollie_mode'             => 'test',
         'order_number_prefix'     => 'WS',
         'invoice_threshold_cents' => 25000,
@@ -47,6 +51,38 @@ class Setting extends Model
     {
         return static::withoutGlobalScope('team')->where('team_id', $teamId)->first()
             ?? new static(['team_id' => $teamId]);
+    }
+
+    /**
+     * Welches Team die Bestellseite (Gast-API) bedient.
+     *
+     * Eine Instanz bedient genau ein Team. Steht WEBSHOP_GUEST_TEAM_ID in der
+     * Umgebung, gilt das – sonst das Team, das in seinen Einstellungen
+     * „Bestellseite verbinden“ eingeschaltet hat. Sind es (gegen die Regel
+     * beim Speichern) mehrere, ist es keins: lieber aus als das falsche.
+     */
+    public static function guestTeamId(): ?int
+    {
+        $env = (int) config('webshop.guest_api.team_id');
+
+        if ($env > 0) {
+            return $env;
+        }
+
+        $ids = static::withoutGlobalScope('team')->where('guest_api_enabled', true)->limit(2)->pluck('team_id');
+
+        return $ids->count() === 1 ? (int) $ids->first() : null;
+    }
+
+    public static function guestTeamFromEnv(): bool
+    {
+        return (int) config('webshop.guest_api.team_id') > 0;
+    }
+
+    /** Ohne Mollie bestellen erlaubt? Nur wenn kein Schlüssel greift – das prüft der Checkout. */
+    public function allowsWithoutPayment(): bool
+    {
+        return (bool) $this->without_payment || (bool) config('webshop.payment.without_payment');
     }
 
     public function mollieKey(): ?string

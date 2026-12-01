@@ -2,7 +2,7 @@
     $st        = $this->status;
     $kat       = \Platform\Webshop\Livewire\Settings::KATEGORIEN;
     $payReady  = $st['mollie_enabled'] && ($st['mollie_mode'] === 'live' ? $st['mollie_live_key_set'] : $st['mollie_test_key_set']);
-    $namen     = ['mollie' => 'Zahlung', 'frontend_url' => 'Shop', 'mail_channel_id' => 'Benachrichtigungen'];
+    $namen     = ['mollie' => 'Zahlung', 'frontend_url' => 'Shop', 'guest_api' => 'Shop', 'mail_channel_id' => 'Benachrichtigungen'];
     $fehltKat  = collect($st['missing'])->map(fn ($m) => $namen[$m] ?? 'Belege & Nummern')->unique()->values();
 
     $klassen = fn (bool $ist) => 'flex w-full items-center gap-3 rounded-md p-2 text-left text-sm font-medium transition-colors '
@@ -89,6 +89,8 @@
                         <span class="ml-auto inline-flex items-center gap-1 rounded-full bg-[rgba(47,158,68,.12)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--nx-success)]">
                             @svg('heroicon-o-check', 'w-3.5 h-3.5') aktiv ({{ $st['mollie_mode'] === 'live' ? 'Live' : 'Test' }})
                         </span>
+                    @elseif ($st['without_payment_active'])
+                        <span class="ml-auto text-[11px] font-medium" style="color: var(--nx-warning, #b45309);">Testbetrieb ohne Bezahlung</span>
                     @else
                         <span class="ml-auto text-[11px] text-[color:var(--nx-muted)]">nicht aktiv – es kann nicht bestellt werden</span>
                     @endif
@@ -180,6 +182,28 @@
                     </div>
                 </div>
             </x-nx-card>
+
+            {{-- Zum Ausprobieren ohne Mollie-Konto. Laut, weil es im Betrieb
+                 kostenlose Bestellungen hieße – greift aber nur, solange kein
+                 gültiger Mollie-Schlüssel eingeschaltet ist. --}}
+            <x-nx-card flush>
+                <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-3">
+                    @svg('heroicon-o-beaker', 'w-4 h-4 text-[color:var(--nx-muted)]')
+                    <h2 class="m-0 text-xs font-semibold text-[color:var(--nx-text)]">Testbetrieb</h2>
+                </div>
+                <div class="p-5 space-y-3">
+                    <label class="flex items-start gap-2 text-sm text-[color:var(--nx-text)] cursor-pointer">
+                        <input wire:model="form.without_payment" type="checkbox" class="mt-0.5 rounded-[4px] accent-[var(--nx-accent)]" />
+                        <span>
+                            Ohne Bezahlung testen
+                            <span class="block text-[11px] text-[color:var(--nx-muted)]">Bestellungen gelten sofort als bezahlt, Mollie wird nicht gefragt. Sobald Mollie eingeschaltet ist und ein Schlüssel passt, wird wieder normal bezahlt.</span>
+                        </span>
+                    </label>
+                    @if ($st['without_payment_active'])
+                        <x-nx-callout variant="warning">Gerade ist jede Bestellung kostenlos. Vor dem Start ausschalten.</x-nx-callout>
+                    @endif
+                </div>
+            </x-nx-card>
             @break
 
         @case('belege')
@@ -256,6 +280,33 @@
                 <div class="p-5">
                     <x-nx-input-text name="form.frontend_url" label="Adresse des Shops" size="sm" wire:model="form.frontend_url" placeholder="https://webshop.culinaria-wuppertal.de" />
                     <p class="mt-1 text-[11px] text-[color:var(--nx-muted)] m-0">Die Seite, auf der Kunden bestellen. Dorthin schickt Mollie sie nach dem Bezahlen zurück.</p>
+                </div>
+            </x-nx-card>
+
+            <x-nx-card flush>
+                <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-3">
+                    @svg('heroicon-o-link', 'w-4 h-4 text-[color:var(--nx-muted)]')
+                    <h2 class="m-0 text-xs font-semibold text-[color:var(--nx-text)]">Verbindung zur Bestellseite</h2>
+                    @if ($st['guest_api_active'])
+                        <span class="ml-auto inline-flex items-center gap-1 rounded-full bg-[rgba(47,158,68,.12)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--nx-success)]">
+                            @svg('heroicon-o-check', 'w-3.5 h-3.5') verbunden
+                        </span>
+                    @else
+                        <span class="ml-auto text-[11px] text-[color:var(--nx-muted)]">nicht verbunden</span>
+                    @endif
+                </div>
+                <div class="p-5 space-y-3">
+                    @if ($st['guest_api_from_env'])
+                        <p class="m-0 text-[11px] text-[color:var(--nx-muted)]">Auf diesem Server ist das Team der Bestellseite fest eingestellt (WEBSHOP_GUEST_TEAM_ID){{ $st['guest_api_active'] ? ' – es ist dieses.' : ' – es ist ein anderes.' }} Der Schalter hier wirkt dann nicht.</p>
+                    @else
+                        <label class="flex items-start gap-2 text-sm text-[color:var(--nx-text)] cursor-pointer">
+                            <input wire:model="form.guest_api_enabled" type="checkbox" class="mt-0.5 rounded-[4px] accent-[var(--nx-accent)]" />
+                            <span>
+                                Bestellseite mit diesem Team verbinden
+                                <span class="block text-[11px] text-[color:var(--nx-muted)]">Die Bestellseite zeigt dann die Aktionen dieses Teams. Es kann immer nur ein Team verbunden sein.</span>
+                            </span>
+                        </label>
+                    @endif
                 </div>
             </x-nx-card>
     @endswitch
