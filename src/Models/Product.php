@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Platform\Webshop\Models\Concerns\BelongsToTeam;
+use Platform\Webshop\Models\Concerns\HasContextImage;
 use Platform\Webshop\Models\Concerns\HasUuid;
 
 class Product extends Model
 {
-    use BelongsToTeam, HasUuid;
+    use BelongsToTeam, HasContextImage, HasUuid;
 
     protected $table = 'webshop_products';
 

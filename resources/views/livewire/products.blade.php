@@ -38,7 +38,9 @@
     </x-slot>
 
     <x-ui-page-container width="contained">
-    <div class="space-y-5">
+    <div class="space-y-5" x-data="{ bild: { offen: false, src: '', name: '' } }">
+
+    @include('webshop::partials.bild-lightbox')
 
     @if (session('webshop.flash'))
         <x-nx-callout variant="success">{{ session('webshop.flash') }}</x-nx-callout>
@@ -46,8 +48,6 @@
     @error('list')
         <x-nx-callout variant="danger">{{ $message }}</x-nx-callout>
     @enderror
-
-    <p class="m-0 text-xs text-[color:var(--nx-muted)]">Welche Artikel eine Aktion anbietet und zu welchem Preis, steht in deren Einrichtung unter „Sortiment“.</p>
 
     @if ($this->groups->isEmpty())
         <x-nx-card>
@@ -85,9 +85,19 @@
             <div>
                 @foreach ($g->products as $item)
                     <div wire:key="item-{{ $item->id }}" class="group flex items-center border-b border-[color:var(--nx-line)] px-4 py-2.5 transition-colors last:border-0 hover:bg-[color:var(--nx-hover)]">
-                        <div class="mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] bg-[color:var(--nx-bg)] text-[color:var(--nx-faint)]">
-                            @svg('heroicon-o-photo', 'w-5 h-5 opacity-40')
-                        </div>
+                        @if ($item->image_context_file_id && $item->imageFile)
+                            <button type="button"
+                                    class="ws-bild-knopf mr-3 h-12 w-12 shrink-0"
+                                    @click="bild = { offen: true, src: @js($item->imageUrl('medium_1_1')), name: @js($item->name) }"
+                                    aria-label="Bild von {{ $item->name }} groß ansehen">
+                                <img src="{{ $item->imageUrl('thumbnail_1_1') }}" alt="" class="h-12 w-12 object-cover" />
+                                <span class="ws-bild-lupe">@svg('heroicon-o-magnifying-glass-plus', 'w-5 h-5')</span>
+                            </button>
+                        @else
+                            <div class="mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] bg-[color:var(--nx-bg)] text-[color:var(--nx-faint)]">
+                                @svg('heroicon-o-photo', 'w-5 h-5 opacity-40')
+                            </div>
+                        @endif
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-sm font-medium text-[color:var(--nx-text)]">{{ $item->name }}</span>
@@ -121,9 +131,14 @@
                             <span class="mr-2 whitespace-nowrap text-sm font-semibold tabular-nums text-[color:var(--nx-text)]">
                                 {{ number_format($item->price_cents / 100, 2, ',', '.') }} €
                             </span>
-                            <span class="mr-2 whitespace-nowrap text-[11px] tabular-nums text-[color:var(--nx-faint)]">
-                                {{ rtrim(rtrim(number_format((float) $item->tax_rate, 2, ',', ''), '0'), ',') }} %
-                            </span>
+
+                            {{-- Sichtbare Kernaktion wie „Zurückziehen“ in PausePlus:
+                                 Verfügbarkeit schalten, ohne das Formular zu öffnen. --}}
+                            @if ($item->is_active)
+                                <x-nx-button wire:click="toggleActive({{ $item->id }})">Deaktivieren</x-nx-button>
+                            @else
+                                <x-nx-button wire:click="toggleActive({{ $item->id }})">Aktivieren</x-nx-button>
+                            @endif
 
                             <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                                 <x-nx-button icon variant="ghost" wire:click="edit({{ $item->id }})" title="Bearbeiten">
@@ -203,6 +218,28 @@
                 />
             </div>
 
+            {{-- Produktbild (1:1) – erscheint auch auf der Bestellseite. --}}
+            <div>
+                <label class="mb-1 block text-xs font-medium text-[color:var(--nx-text)]">Produktbild (quadratisch)</label>
+                <div class="flex items-start gap-3">
+                    @if ($image && ! $errors->has('image'))
+                        <img src="{{ $image->temporaryUrl() }}" alt="" class="h-20 w-20 shrink-0 rounded-lg object-cover" />
+                    @elseif ($this->editing?->image_context_file_id && $this->editing->imageFile)
+                        <div class="relative shrink-0">
+                            <img src="{{ $this->editing->imageUrl('thumbnail_1_1') }}" alt="" class="h-20 w-20 rounded-lg object-cover" />
+                            <button wire:click="removeImage" wire:confirm="Bild entfernen?" type="button"
+                                class="absolute -right-1 -top-1 rounded-full bg-black/60 px-1.5 text-xs text-white hover:bg-black/80">✕</button>
+                        </div>
+                    @endif
+                    <div class="flex-1">
+                        @include('webshop::partials.datei-upload', [
+                            'model' => 'image',
+                            'hint'  => 'JPG, PNG oder WebP · max. 20 MB (keine HEIC-Fotos vom iPhone).',
+                        ])
+                    </div>
+                </div>
+            </div>
+
             <div>
                 <x-nx-input-textarea name="variantsText" label="Sorten" rows="3" wire:model="variantsText"
                     placeholder="Falafel&#10;Hähnchen; 7,50" />
@@ -244,11 +281,18 @@
         @endif
 
         <x-slot name="footer">
+            {{-- Während gespeichert wird, sind die Knöpfe aus: Ein Bild wird
+                 beim Hochladen nach WebP umgerechnet, das dauert spürbar – ein
+                 zweiter Klick legte in PausePlus den Eintrag doppelt an. --}}
+            <span wire:loading.flex wire:target="save, image" class="mr-auto items-center gap-1.5 text-xs text-[color:var(--nx-muted)]">
+                @svg('heroicon-o-arrow-path', 'w-3.5 h-3.5 animate-spin')
+                Wird gespeichert…
+            </span>
             <x-nx-button wire:click="$set('showForm', false)">Abbrechen</x-nx-button>
             @unless ($editId)
-                <x-nx-button wire:click="save(true)" wire:loading.attr="disabled" wire:target="save">Speichern &amp; Neu</x-nx-button>
+                <x-nx-button wire:click="save(true)" wire:loading.attr="disabled" wire:loading.class="opacity-50 pointer-events-none" wire:target="save, image">Speichern &amp; Neu</x-nx-button>
             @endunless
-            <x-nx-button variant="primary" wire:click="save" wire:loading.attr="disabled" wire:target="save">Speichern</x-nx-button>
+            <x-nx-button variant="primary" wire:click="save" wire:loading.attr="disabled" wire:loading.class="opacity-50 pointer-events-none" wire:target="save, image">Speichern</x-nx-button>
         </x-slot>
     </x-nx-modal>
 

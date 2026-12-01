@@ -108,6 +108,10 @@ class GuestController
             ])
             ->get();
 
+        // Bilder nur für Artikel, die eins haben – sonst eine leere Abfrage
+        // gegen die Dateitabelle des Core.
+        $produkte->filter(fn ($p) => $p->image_context_file_id)->load('imageFile.variants');
+
         return response()->json(['data' => $this->shopKopf($shop) + [
             'description' => $shop->description,
             'notice'      => $shop->notice,
@@ -285,6 +289,7 @@ class GuestController
             'name'         => $p->name,
             'description'  => $p->description,
             'size_label'   => $p->size_label,
+            'image_url'    => $p->image_context_file_id ? $p->imageUrl('medium_1_1') : null,
             'category'     => $p->category?->name,
             'price'        => Money::toEuro($grund),
             'tax_rate'     => $p->tax_rate,

@@ -7,6 +7,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Platform\Webshop\Livewire\Concerns\NutztWerkzeuge;
 use Platform\Webshop\Models\Additive;
 use Platform\Webshop\Models\Allergen;
@@ -26,6 +27,7 @@ use Platform\Webshop\Support\Money;
 class Products extends Component
 {
     use NutztWerkzeuge;
+    use WithFileUploads;
 
     /** '' = alle, 'active' = verfügbar, 'inactive' = nicht verfügbar */
     #[Url(as: 'status')]
@@ -47,6 +49,9 @@ class Products extends Component
 
     /** Kürzel */
     public array $additives = [];
+
+    /** Neues Produktbild (quadratisch), wird nach dem Speichern hochgeladen. */
+    public $image = null;
 
     // Kategorie-Modal
     public bool $showCategoryForm = false;
@@ -73,7 +78,11 @@ class Products extends Component
             $q->where('is_active', false);
         }
 
-        $products = $q->get()->groupBy(fn ($p) => (int) $p->category_id);
+        $alle = $q->get();
+        // Bilder nur für Artikel, die eins haben – sonst eine leere Abfrage.
+        $alle->filter(fn ($p) => $p->image_context_file_id)->load('imageFile.variants');
+
+        $products = $alle->groupBy(fn ($p) => (int) $p->category_id);
 
         $groups = $this->categories->map(fn ($c) => (object) [
             'category' => $c,
@@ -118,6 +127,7 @@ class Products extends Component
         ];
         $this->variantsText = '';
         $this->allergens = $this->additives = [];
+        $this->image = null;
         $this->showForm = true;
     }
 
@@ -144,7 +154,41 @@ class Products extends Component
             ->implode("\n");
         $this->allergens = $p->allergens->pluck('code')->all();
         $this->additives = $p->additives->pluck('code')->all();
+        $this->image = null;
         $this->showForm = true;
+    }
+
+    /** Der Artikel im Formular, mit Bild – für die Vorschau. */
+    #[Computed]
+    public function editing(): ?Product
+    {
+        if (! $this->editId) {
+            return null;
+        }
+
+        $p = Product::query()->find($this->editId);
+        if ($p?->image_context_file_id) {
+            $p->load('imageFile.variants');
+        }
+
+        return $p;
+    }
+
+    public function updatedImage(): void
+    {
+        $this->resetErrorBag('image');
+        $this->validateOnly('image', ['image' => 'nullable|image|max:20480'], [
+            'image.image' => 'Das ist kein Bild (JPG, PNG oder WebP).',
+            'image.max'   => 'Das Bild ist größer als 20 MB.',
+        ]);
+    }
+
+    public function removeImage(): void
+    {
+        if ($this->editId && ($p = $this->editing)) {
+            $p->clearContextImage((int) auth()->user()->currentTeam->id);
+            unset($this->editing, $this->groups);
+        }
     }
 
     public function toggleAllergen(string $code): void
@@ -167,6 +211,13 @@ class Products extends Component
     public function save(bool $neu = false): void
     {
         $f = $this->form;
+
+        if ($this->image) {
+            $this->validate(['image' => 'image|max:20480'], [
+                'image.image' => 'Das ist kein Bild (JPG, PNG oder WebP).',
+                'image.max'   => 'Das Bild ist größer als 20 MB.',
+            ]);
+        }
 
         if (trim((string) $f['price']) === '') {
             $this->addError('product', 'Bitte einen Preis angeben.');
@@ -199,7 +250,22 @@ class Products extends Component
             return;
         }
 
-        unset($this->groups);
+        // Bild erst nach dem Artikel: Es hängt an dessen ID. Scheitert nur
+        // das Bild, bleibt der Artikel gespeichert und die Meldung sagt es.
+        if ($this->image) {
+            $id = $this->editId ?: (int) ($r['id'] ?? 0);
+            $produkt = $id ? Product::query()->find($id) : null;
+
+            try {
+                $produkt?->setContextImage($this->image, 'webshop.product.image', (int) auth()->user()->currentTeam->id, auth()->id());
+            } catch (\Throwable $e) {
+                report($e);
+                $this->addError('list', 'Das Bild konnte nicht gespeichert werden: ' . $e->getMessage() . ' (Der Artikel selbst ist gespeichert.)');
+            }
+            $this->image = null;
+        }
+
+        unset($this->groups, $this->editing);
         $this->gemeldet($warNeu ? 'Artikel „' . $args['name'] . '“ angelegt.' : 'Artikel gespeichert.');
 
         // „Speichern & Neu“: gleiche Kategorie und MwSt, der Rest leer –
@@ -215,6 +281,16 @@ class Products extends Component
         }
 
         $this->showForm = false;
+    }
+
+    /** Verfügbar / nicht verfügbar – der Knopf in der Zeile. */
+    public function toggleActive(int $id): void
+    {
+        $p = Product::query()->findOrFail($id);
+
+        if ($this->werkzeug('webshop.products.PUT', ['product_id' => $p->id, 'is_active' => ! $p->is_active], 'list') !== null) {
+            unset($this->groups);
+        }
     }
 
     public function delete(int $id): void

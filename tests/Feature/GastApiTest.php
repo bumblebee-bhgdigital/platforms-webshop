@@ -72,6 +72,8 @@ class GastApiTest extends TestCase
 
         $wrap = collect($r->json('data.products'))->firstWhere('name', 'Wrap');
         $this->assertEquals([6.5, 7.5], array_column($wrap['variants'], 'price'));
+        $this->assertArrayHasKey('image_url', $wrap);
+        $this->assertNull($wrap['image_url']);
     }
 
     public function test_entwurf_ist_fuer_gaeste_unsichtbar(): void
