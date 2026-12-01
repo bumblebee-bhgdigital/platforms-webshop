@@ -63,7 +63,7 @@
                         <div class="min-w-0">
                             <div class="flex items-center gap-2">
                                 <span class="truncate text-sm font-medium text-[color:var(--nx-text)]">{{ $shop->name }}</span>
-                                {{-- Geöffnet ist der Normalfall und bleibt ohne Marke. --}}
+                                {{-- Veröffentlicht ist der Normalfall und bleibt ohne Marke. --}}
                                 @if ($shop->status !== \Platform\Webshop\Enums\ShopStatus::Open)
                                     <x-nx-badge>{{ $shop->status->label() }}</x-nx-badge>
                                 @endif

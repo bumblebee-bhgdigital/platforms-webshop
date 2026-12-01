@@ -22,7 +22,7 @@ enum ShopStatus: string
         return match ($this) {
             self::Draft     => 'Entwurf',
             self::Announced => 'Angekündigt',
-            self::Open      => 'Geöffnet',
+            self::Open      => 'Veröffentlicht',
             self::Closed    => 'Geschlossen',
             self::Archived  => 'Archiviert',
         };

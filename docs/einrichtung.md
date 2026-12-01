@@ -17,11 +17,11 @@ Vorher sollten die **Artikel** angelegt sein (siehe unten) und unter **Einstellu
 |---|---|
 | Entwurf | unsichtbar |
 | Angekündigt | sichtbar, aber noch nicht bestellbar |
-| Geöffnet | bestellbar bis zum Bestellschluss |
+| Veröffentlicht | bestellbar bis zum Bestellschluss |
 | Geschlossen | sichtbar, nimmt nichts mehr an |
 | Archiviert | unsichtbar, nur noch zum Nachsehen |
 
-**Öffnen** geht erst, wenn es mindestens eine aktive Lieferzeit und ein aktives Produkt im Sortiment gibt. Was noch fehlt, steht unter dem Status. Löschen lässt sich nur ein Entwurf ohne Bestellungen.
+**Veröffentlichen** geht erst, wenn es mindestens eine aktive Lieferzeit und ein aktives Produkt im Sortiment gibt. Was noch fehlt, steht unter dem Status. Löschen lässt sich nur ein Entwurf ohne Bestellungen.
 
 ## Stammdaten
 

@@ -193,7 +193,7 @@ class ShopSetup extends Component
         return $tage;
     }
 
-    /** Was zum Öffnen noch fehlt – damit niemand erst beim Klick davon erfährt. */
+    /** Was zum Veröffentlichen noch fehlt – damit niemand erst beim Klick davon erfährt. */
     #[Computed]
     public function openBlockers(): array
     {

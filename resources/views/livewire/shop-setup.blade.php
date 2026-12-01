@@ -56,7 +56,7 @@
                         <x-nx-button wire:click="setStatus('announced')">Ankündigen</x-nx-button>
                     @endif
                     @if (in_array($status, [$S::Draft, $S::Announced, $S::Closed], true))
-                        <x-nx-button variant="primary" wire:click="setStatus('open')" wire:loading.attr="disabled">Öffnen</x-nx-button>
+                        <x-nx-button variant="primary" wire:click="setStatus('open')" wire:loading.attr="disabled">Veröffentlichen</x-nx-button>
                     @endif
                     @if ($status === $S::Open)
                         <x-nx-button wire:click="setStatus('closed')">Schließen</x-nx-button>
@@ -76,7 +76,7 @@
                 </div>
             </div>
             @if ($status !== $S::Open && count($this->openBlockers))
-                <p class="mb-0 mt-3 text-xs text-[color:var(--nx-warning)]">Zum Öffnen fehlt noch: {{ implode(', ', $this->openBlockers) }}.</p>
+                <p class="mb-0 mt-3 text-xs text-[color:var(--nx-warning)]">Zum Veröffentlichen fehlt noch: {{ implode(', ', $this->openBlockers) }}.</p>
             @endif
             @error('status')<p class="mb-0 mt-3 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
         </x-nx-card>

@@ -20,7 +20,7 @@ class ShopUpdateTool extends WebshopTool
     {
         return 'PUT /webshop/shops - Ändert eine Aktion. Pflicht: shop (uuid, id oder slug). Nur übergebene Felder ändern sich. '
             . 'status: draft (unsichtbar), announced (sichtbar, nicht bestellbar), open (bestellbar bis Bestellschluss), '
-            . 'closed (sichtbar, nicht bestellbar), archived. Öffnen setzt mindestens eine aktive Lieferzeit und ein aktives Produkt voraus.';
+            . 'closed (sichtbar, nicht bestellbar), archived. open heißt in der Oberfläche „Veröffentlicht“ und setzt mindestens eine aktive Lieferzeit und ein aktives Produkt voraus.';
     }
 
     public function getSchema(): array
@@ -52,11 +52,11 @@ class ShopUpdateTool extends WebshopTool
     private function pruefeOeffnen($shop): void
     {
         if (! $shop->slots()->where('is_active', true)->exists()) {
-            throw new \InvalidArgumentException('Ohne aktive Lieferzeit kann die Aktion nicht öffnen.');
+            throw new \InvalidArgumentException('Ohne aktive Lieferzeit kann die Aktion nicht veröffentlicht werden.');
         }
 
         if (! $shop->products()->wherePivot('is_active', true)->where('webshop_products.is_active', true)->exists()) {
-            throw new \InvalidArgumentException('Ohne aktives Produkt im Sortiment kann die Aktion nicht öffnen.');
+            throw new \InvalidArgumentException('Ohne aktives Produkt im Sortiment kann die Aktion nicht veröffentlicht werden.');
         }
     }
 }
