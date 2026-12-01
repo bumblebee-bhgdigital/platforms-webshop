@@ -2,7 +2,6 @@
 
 namespace Platform\Webshop\Livewire;
 
-use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Platform\Webshop\Enums\ShopStatus;
@@ -11,23 +10,34 @@ use Platform\Webshop\Models\Shop;
 /**
  * Modul-Sidebar. Das Plattform-Layout bindet sie über den Alias
  * "webshop.sidebar" ein, sobald die Klasse existiert.
- *
- * Die laufenden Aktionen stehen direkt hier, weil man in der Saison fast
- * nur in einer davon arbeitet. Archivierte bleiben draußen, die finden
- * sich über die Übersicht.
  */
 class Sidebar extends Component
 {
+    /**
+     * Aktionen, die laufen oder geplant sind – die Zahl an „Aktionen“, wie
+     * an „Veranstaltungen“ in PausePlus.
+     *
+     * Geschlossen zählt mit, solange der letzte Aktionstag nicht vorbei ist:
+     * Nach dem Bestellschluss wird noch geliefert. Archiviertes nie.
+     */
     #[Computed]
-    public function shops(): Collection
+    public function aktionenCount(): int
     {
         return Shop::query()
-            ->where('status', '!=', ShopStatus::Archived->value)
-            ->orderByRaw('first_day is null')
-            ->orderBy('first_day')
-            ->orderBy('name')
-            ->limit(8)
-            ->get(['id', 'name', 'status']);
+            ->whereIn('status', [
+                ShopStatus::Draft->value,
+                ShopStatus::Announced->value,
+                ShopStatus::Open->value,
+                ShopStatus::Closed->value,
+            ])
+            ->where(fn ($q) => $q->whereNull('last_day')->orWhereDate('last_day', '>=', today()))
+            ->count();
+    }
+
+    /** Wie in PausePlus: ab 100 nur noch „99+“. */
+    public function badge(int $n): string
+    {
+        return $n > 99 ? '99+' : (string) $n;
     }
 
     public function render()

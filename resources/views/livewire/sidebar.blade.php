@@ -13,20 +13,12 @@
         <x-ui-sidebar-item :href="route('webshop.shops.index')">
             @svg('heroicon-o-calendar-days', 'w-4 h-4 text-[color:var(--nx-muted)]')
             <span class="ml-2 text-sm">Aktionen</span>
+            @if ($this->aktionenCount > 0)
+                <span class="ml-auto inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[color:var(--nx-accent-soft)] px-1 text-[10px] font-semibold text-[color:var(--nx-muted)]"
+                      title="{{ $this->aktionenCount }} laufend oder geplant">{{ $this->badge($this->aktionenCount) }}</span>
+            @endif
         </x-ui-sidebar-item>
     </x-ui-sidebar-list>
-
-    @if ($this->shops->isNotEmpty())
-        <x-ui-sidebar-list label="Laufende Aktionen">
-            @foreach ($this->shops as $shop)
-                <x-ui-sidebar-item :href="route('webshop.shops.orders', $shop->id)" wire:key="ws-side-{{ $shop->id }}">
-                    @svg('heroicon-o-shopping-bag', 'w-4 h-4 text-[color:var(--nx-muted)]')
-                    <span class="ml-2 text-sm truncate">{{ $shop->name }}</span>
-                    <span class="ml-auto text-[10px] text-[color:var(--nx-muted)]">{{ $shop->status->label() }}</span>
-                </x-ui-sidebar-item>
-            @endforeach
-        </x-ui-sidebar-list>
-    @endif
 
     <x-ui-sidebar-list label="Verwaltung">
         <x-ui-sidebar-item :href="route('webshop.products')">
@@ -63,8 +55,11 @@
             <a href="{{ route('webshop.dashboard') }}" wire:navigate class="flex items-center justify-center p-2 rounded-md text-[color:var(--nx-muted)] hover:bg-[color:var(--nx-hover)]" title="Dashboard">
                 @svg('heroicon-o-home', 'w-5 h-5')
             </a>
-            <a href="{{ route('webshop.shops.index') }}" wire:navigate class="flex items-center justify-center p-2 rounded-md text-[color:var(--nx-muted)] hover:bg-[color:var(--nx-hover)]" title="Aktionen">
+            <a href="{{ route('webshop.shops.index') }}" wire:navigate class="relative flex items-center justify-center p-2 rounded-md text-[color:var(--nx-muted)] hover:bg-[color:var(--nx-hover)]" title="Aktionen">
                 @svg('heroicon-o-calendar-days', 'w-5 h-5')
+                @if ($this->aktionenCount > 0)
+                    <span class="absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[color:var(--nx-accent)] px-1 text-[9px] font-semibold text-white">{{ $this->badge($this->aktionenCount) }}</span>
+                @endif
             </a>
             <a href="{{ route('webshop.finance') }}" wire:navigate class="flex items-center justify-center p-2 rounded-md text-[color:var(--nx-muted)] hover:bg-[color:var(--nx-hover)]" title="Umsatz">
                 @svg('heroicon-o-banknotes', 'w-5 h-5')
