@@ -5,7 +5,7 @@ order: 3
 
 # Aktion einrichten
 
-Eine neue Aktion legt man auf der Startseite des Webshops über **Neue Aktion** an: Name, erster (und ggf. letzter) Tag, Bestellschluss. Sie startet als **Entwurf** und ist für Kunden unsichtbar. Danach öffnet sich die **Einrichtung**, die es bei jeder Aktion auch als eigenen Reiter gibt.
+Eine neue Aktion legst du unter **Verwaltung → Aktionen** über **Neue Aktion** an: Name, erster (und ggf. letzter) Tag, Bestellschluss. Sie startet als **Entwurf** und ist für Kunden unsichtbar. Danach öffnet sich die **Einrichtung** – dorthin kommst du später mit einem Klick auf die Aktion in derselben Liste. Die eingegangenen Bestellungen stehen getrennt davon unter **Bestellungen**.
 
 Vorher sollten die **Artikel** angelegt sein (siehe unten) und unter **Einstellungen** alles für Bezahlung, Mails und Beleg eingetragen sein.
 

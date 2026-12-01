@@ -34,6 +34,17 @@ class Sidebar extends Component
             ->count();
     }
 
+    /**
+     * Kommende Aktionen mit Bestellungen – die Zahl an „Bestellungen“, wie
+     * an „Veranstaltungen“ in PausePlus. Dieselbe Bedingung wie die Liste,
+     * sonst nennt der Menüpunkt mehr, als die Liste danach zeigt.
+     */
+    #[Computed]
+    public function operationsCount(): int
+    {
+        return Operations::mitBestellungen()->whereDate('last_day', '>=', today())->count();
+    }
+
     /** Wie in PausePlus: ab 100 nur noch „99+“. */
     public function badge(int $n): string
     {

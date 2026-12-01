@@ -6,7 +6,7 @@
      Puls = ja, grau = nein. Keyframes per <style>, weil animate-ping nicht im
      CSS-Build der Host-Apps steht.
 
-     Erwartet: $shop, $active. --}}
+     Erwartet: $shop. Optional: $active – ohne ihn keine Reiter (Einrichtung). --}}
 @php
     $kannBestellen = $shop->isOrderable();
     $punkt         = $kannBestellen ? '#2f9e44' : '#868e96';
@@ -54,5 +54,7 @@
             · {{ $schluss->isFuture() ? 'Bestellschluss ' : 'Bestellschluss war ' }}{{ $schluss->format('d.m.Y, H:i') }} Uhr
         </p>
     </div>
-    @include('webshop::partials.shop-tabs', ['shop' => $shop, 'active' => $active])
+    @if ($active ?? null)
+        @include('webshop::partials.shop-tabs', ['shop' => $shop, 'active' => $active])
+    @endif
 </div>

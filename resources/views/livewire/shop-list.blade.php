@@ -22,7 +22,7 @@
             </div>
             <div>
                 @forelse ($this->shops as $shop)
-                    <a wire:key="shop-{{ $shop->id }}" href="{{ route('webshop.shops.orders', $shop->id) }}" wire:navigate
+                    <a wire:key="shop-{{ $shop->id }}" href="{{ route('webshop.shops.setup', $shop->id) }}" wire:navigate
                         class="flex items-center justify-between gap-3 border-b border-[color:var(--nx-line)] px-4 py-2.5 last:border-0 hover:bg-[color:var(--nx-hover)]">
                         <div class="min-w-0">
                             <div class="flex items-center gap-2">

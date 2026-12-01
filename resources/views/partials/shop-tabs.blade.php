@@ -1,4 +1,6 @@
-{{-- Reiter einer Aktion: drei Ansichten des Betriebs, dazu die Einrichtung.
+{{-- Reiter einer Aktion: drei Ansichten des Betriebs – wie Buchungen, Küche,
+     Laufzettel eines Termins in PausePlus. Die Einrichtung ist getrennt
+     (Verwaltung → Aktionen), wie dort „Termine“.
      Links statt Livewire-Umschalter, damit jeder Reiter eine eigene Adresse
      hat (Lesezeichen, "in neuem Tab öffnen"). Erwartet: $shop, $active. --}}
 @php
@@ -6,7 +8,6 @@
         'bestellungen' => ['Bestellungen', 'heroicon-o-receipt-percent', route('webshop.shops.orders', $shop->id)],
         'produktion'   => ['Produktion', 'heroicon-o-fire', route('webshop.shops.orders', ['shop' => $shop->id, 'ansicht' => 'produktion'])],
         'lieferliste'  => ['Lieferliste', 'heroicon-o-truck', route('webshop.shops.orders', ['shop' => $shop->id, 'ansicht' => 'lieferliste'])],
-        'einrichtung'  => ['Einrichtung', 'heroicon-o-cog-6-tooth', route('webshop.shops.setup', $shop->id)],
     ];
 @endphp
 <x-nx-tabs class="ws-no-print mb-0">

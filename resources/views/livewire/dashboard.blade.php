@@ -54,7 +54,7 @@
             <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-3">
                 @svg('heroicon-o-calendar-days', 'w-4 h-4 text-[color:var(--nx-muted)]')
                 <h2 class="m-0 text-xs font-semibold text-[color:var(--nx-muted)]">Laufende Aktionen</h2>
-                <a href="{{ route('webshop.shops.index') }}" wire:navigate class="ml-auto text-xs text-[color:var(--nx-muted)] transition-colors hover:text-[color:var(--nx-text)]">Alle</a>
+                <a href="{{ route('webshop.operations', ['zeit' => 'all']) }}" wire:navigate class="ml-auto text-xs text-[color:var(--nx-muted)] transition-colors hover:text-[color:var(--nx-text)]">Alle</a>
             </div>
             <div>
                 @forelse ($this->shops as $shop)

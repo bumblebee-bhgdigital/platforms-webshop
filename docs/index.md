@@ -16,10 +16,11 @@ Bis zum **Bestellschluss** der Aktion wird angenommen, danach nicht mehr.
 ## Was wo steht
 
 - **Dashboard** (Startseite): offene Aktionen mit dem nächsten Bestellschluss, neue Bestellungen der letzten 7 Tage, Umsatz im Monat, verfügbare Artikel. Darunter die laufenden Aktionen und die neuesten Bestellungen – ein Klick öffnet sie.
-- **Aktionen**: alle Aktionen mit Termin, Bestellschluss und Anzahl der bezahlten Bestellungen; hier legst du neue an.
+- **Bestellungen**: die Aktionen, für die bestellt wurde (kommend, vergangen, alle). Ein Klick öffnet Bestellungen, Produktion und Lieferliste. Die Zahl am Menüpunkt: kommende Aktionen mit Bestellungen.
+- **Aktionen** (unter Verwaltung): alle Aktionen; hier legst du neue an und richtest sie ein – Status, Termin, Lieferzeiten, Sortiment, Codes, Stände. Die Zahl am Menüpunkt: Aktionen, die laufen oder geplant sind.
 - **Umsatz**: Umsatz im gewählten Zeitraum, nach Monaten, je MwSt-Satz und je Aktion. Gezählt werden bezahlte, nicht stornierte Bestellungen nach dem Tag der Zahlung, abzüglich Teilerstattungen.
-- **Aktion → Bestellungen**: alle Bestellungen, mit Filter und Suche. Ein Klick öffnet die Bestellung.
-- **Aktion → Produktion**: was die Küche je Lieferzeit herstellen muss.
-- **Aktion → Lieferliste**: je Lieferzeit, welcher Stand was bekommt.
+- **Bestellungen → Aktion → Bestellungen**: alle Bestellungen, mit Filter und Suche. Ein Klick öffnet die Bestellung.
+- **… → Produktion**: was die Küche je Lieferzeit herstellen muss.
+- **… → Lieferliste**: je Lieferzeit, welcher Stand was bekommt.
 
 Mehr dazu unter [Bestellungen](bestellungen.md) und [Aktion einrichten](einrichtung.md).

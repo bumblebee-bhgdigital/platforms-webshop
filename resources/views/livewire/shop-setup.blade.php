@@ -20,8 +20,7 @@
         <x-ui-page-actionbar :breadcrumbs="[
             ['label' => 'Webshop', 'href' => route('webshop.dashboard'), 'icon' => 'shopping-bag'],
             ['label' => 'Aktionen', 'href' => route('webshop.shops.index')],
-            ['label' => $shop->name, 'href' => route('webshop.shops.orders', $shop->id)],
-            ['label' => 'Einrichtung'],
+            ['label' => $shop->name],
         ]">
             <x-nx-button href="{{ route('webshop.products') }}" wire:navigate>
                 @svg('heroicon-o-squares-2x2', 'w-4 h-4')<span>Artikel</span>
@@ -32,7 +31,7 @@
     <x-ui-page-container width="contained">
     <div class="space-y-5">
 
-        @include('webshop::partials.shop-kopf', ['shop' => $shop, 'active' => 'einrichtung'])
+        @include('webshop::partials.shop-kopf', ['shop' => $shop])
 
         @if (session('webshop.flash'))
             <x-nx-callout variant="success">{{ session('webshop.flash') }}</x-nx-callout>
