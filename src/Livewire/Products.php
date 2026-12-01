@@ -18,14 +18,20 @@ use Platform\Webshop\Support\Money;
 /**
  * Artikel des Teams – unabhängig von einer Aktion. Welche davon in einer
  * Aktion zu haben sind (und zu welchem Preis), steht im Sortiment der Aktion.
+ *
+ * Aufbau wie die Artikel in PausePlus: je Kategorie eine Karte, darin die
+ * Artikel als Zeilen; Anlegen und Bearbeiten im Modal. Ohne Freigabe und
+ * Bundles – die gibt es im Webshop nicht.
  */
 class Products extends Component
 {
     use NutztWerkzeuge;
 
-    #[Url(as: 'q')]
-    public string $search = '';
+    /** '' = alle, 'active' = verfügbar, 'inactive' = nicht verfügbar */
+    #[Url(as: 'status')]
+    public string $filter = '';
 
+    // Artikel-Modal
     public bool $showForm = false;
 
     #[Locked]
@@ -36,21 +42,49 @@ class Products extends Component
     /** Sorten: eine je Zeile, "Name" oder "Name; Preis" */
     public string $variantsText = '';
 
+    /** Kürzel */
     public array $allergens = [];
 
+    /** Kürzel */
     public array $additives = [];
 
-    #[Computed]
-    public function products(): Collection
-    {
-        $q = Product::query()->with(['category', 'variants', 'allergens', 'additives']);
+    // Kategorie-Modal
+    public bool $showCategoryForm = false;
 
-        if (($s = trim($this->search)) !== '') {
-            $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $s) . '%';
-            $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('sku', 'like', $like));
+    #[Locked]
+    public ?int $editCategoryId = null;
+
+    public string $categoryName = '';
+
+    public string $categoryDescription = '';
+
+    /**
+     * Kategorien mit ihren Artikeln, dazu eine Gruppe „Ohne Kategorie“,
+     * wenn es solche Artikel gibt.
+     */
+    #[Computed]
+    public function groups(): Collection
+    {
+        $q = Product::query()->with(['variants', 'allergens', 'additives'])->orderBy('sort_order')->orderBy('name');
+
+        if ($this->filter === 'active') {
+            $q->where('is_active', true);
+        } elseif ($this->filter === 'inactive') {
+            $q->where('is_active', false);
         }
 
-        return $q->get()->sortBy(fn ($p) => [$p->category?->sort_order ?? PHP_INT_MAX, $p->category?->name ?? '', $p->sort_order, $p->name])->values();
+        $products = $q->get()->groupBy(fn ($p) => (int) $p->category_id);
+
+        $groups = $this->categories->map(fn ($c) => (object) [
+            'category' => $c,
+            'products' => $products->get($c->id, collect()),
+        ]);
+
+        if ($products->has(0)) {
+            $groups->push((object) ['category' => null, 'products' => $products->get(0)]);
+        }
+
+        return $groups;
     }
 
     #[Computed]
@@ -71,12 +105,15 @@ class Products extends Component
         return Additive::query()->orderBy('sort_order')->orderBy('code')->get();
     }
 
-    public function create(): void
+    // ── Artikel ────────────────────────────────────────────────────────
+
+    public function create(?int $categoryId = null): void
     {
         $this->resetErrorBag();
         $this->editId = null;
         $this->form = [
-            'name' => '', 'category' => '', 'size_label' => '', 'sku' => '', 'description' => '',
+            'category_id' => $categoryId ? (string) $categoryId : '',
+            'name' => '', 'size_label' => '', 'sku' => '', 'description' => '',
             'price' => '', 'tax_rate' => '7', 'is_vegetarian' => false, 'is_vegan' => false, 'is_active' => true,
         ];
         $this->variantsText = '';
@@ -86,13 +123,13 @@ class Products extends Component
 
     public function edit(int $id): void
     {
-        $p = Product::query()->with(['category', 'variants', 'allergens', 'additives'])->findOrFail($id);
+        $p = Product::query()->with(['variants', 'allergens', 'additives'])->findOrFail($id);
 
         $this->resetErrorBag();
         $this->editId = $p->id;
         $this->form = [
+            'category_id'   => $p->category_id ? (string) $p->category_id : '',
             'name'          => $p->name,
-            'category'      => $p->category?->name ?? '',
             'size_label'    => (string) $p->size_label,
             'sku'           => (string) $p->sku,
             'description'   => (string) $p->description,
@@ -110,7 +147,24 @@ class Products extends Component
         $this->showForm = true;
     }
 
-    public function save(): void
+    public function toggleAllergen(string $code): void
+    {
+        $this->allergens = $this->umschalten($this->allergens, $code);
+    }
+
+    public function toggleAdditive(string $code): void
+    {
+        $this->additives = $this->umschalten($this->additives, $code);
+    }
+
+    protected function umschalten(array $liste, string $code): array
+    {
+        return in_array($code, $liste, true)
+            ? array_values(array_diff($liste, [$code]))
+            : [...$liste, $code];
+    }
+
+    public function save(bool $neu = false): void
     {
         $f = $this->form;
 
@@ -120,11 +174,9 @@ class Products extends Component
             return;
         }
 
-        $sorten = Eingabe::sorten($this->variantsText);
-
         $args = [
             'name'           => trim($f['name']),
-            'category'       => trim($f['category']),
+            'category_id'    => $f['category_id'] !== '' ? (int) $f['category_id'] : null,
             'size_label'     => trim($f['size_label']) ?: null,
             'sku'            => trim($f['sku']) ?: null,
             'description'    => trim($f['description']) ?: null,
@@ -133,33 +185,87 @@ class Products extends Component
             'is_vegetarian'  => (bool) $f['is_vegetarian'],
             'is_vegan'       => (bool) $f['is_vegan'],
             'is_active'      => (bool) $f['is_active'],
-            'variants'       => $sorten,
+            'variants'       => Eingabe::sorten($this->variantsText),
             'allergen_codes' => array_values($this->allergens),
             'additive_codes' => array_values($this->additives),
         ];
 
-        if ($args['category'] === '') {
-            unset($args['category']);
-            $args['category_id'] = null;
-        }
-
+        $warNeu = ! $this->editId;
         $r = $this->editId
             ? $this->werkzeug('webshop.products.PUT', ['product_id' => $this->editId] + $args, 'product')
             : $this->werkzeug('webshop.products.POST', $args, 'product');
 
-        if ($r !== null) {
-            $this->showForm = false;
-            unset($this->products, $this->categories);
-            $this->gemeldet($this->editId ? 'Artikel gespeichert.' : 'Artikel angelegt.');
+        if ($r === null) {
+            return;
+        }
+
+        unset($this->groups);
+        $this->gemeldet($warNeu ? 'Artikel „' . $args['name'] . '“ angelegt.' : 'Artikel gespeichert.');
+
+        // „Speichern & Neu“: gleiche Kategorie und MwSt, der Rest leer –
+        // so lässt sich eine Liste am Stück eintippen.
+        if ($neu && $warNeu) {
+            $kategorie = $f['category_id'];
+            $mwst      = $f['tax_rate'];
+            $this->create($kategorie !== '' ? (int) $kategorie : null);
+            $this->form['tax_rate'] = $mwst;
+            $this->dispatch('webshop-product-form-reset');
+
+            return;
+        }
+
+        $this->showForm = false;
+    }
+
+    public function delete(int $id): void
+    {
+        if ($this->werkzeug('webshop.products.DELETE', ['product_id' => $id], 'list') !== null) {
+            unset($this->groups);
+            $this->gemeldet('Artikel gelöscht.');
         }
     }
 
-    public function delete(): void
+    // ── Kategorien ─────────────────────────────────────────────────────
+
+    public function openCategoryForm(?int $id = null): void
     {
-        if ($this->editId && $this->werkzeug('webshop.products.DELETE', ['product_id' => $this->editId], 'product') !== null) {
-            $this->showForm = false;
-            unset($this->products);
-            $this->gemeldet('Artikel gelöscht.');
+        $this->resetErrorBag();
+        $c = $id ? Category::query()->findOrFail($id) : null;
+
+        $this->editCategoryId      = $c?->id;
+        $this->categoryName        = (string) $c?->name;
+        $this->categoryDescription = (string) $c?->description;
+        $this->showCategoryForm    = true;
+    }
+
+    public function saveCategory(): void
+    {
+        $name = trim($this->categoryName);
+
+        if ($name === '') {
+            $this->addError('categoryName', 'Bitte einen Namen angeben.');
+
+            return;
+        }
+
+        $beschreibung = trim($this->categoryDescription) ?: null;
+
+        $r = $this->editCategoryId
+            ? $this->werkzeug('webshop.categories.PUT', ['category_id' => $this->editCategoryId, 'name' => $name, 'description' => $beschreibung], 'categoryName')
+            : $this->werkzeug('webshop.categories.bulk.POST', ['categories' => [['name' => $name, 'description' => $beschreibung]]], 'categoryName');
+
+        if ($r !== null) {
+            $this->showCategoryForm = false;
+            unset($this->categories, $this->groups);
+            $this->gemeldet($this->editCategoryId ? 'Kategorie gespeichert.' : 'Kategorie „' . $name . '“ angelegt.');
+        }
+    }
+
+    public function deleteCategory(int $id): void
+    {
+        if ($this->werkzeug('webshop.categories.DELETE', ['category_id' => $id], 'list') !== null) {
+            unset($this->categories, $this->groups);
+            $this->gemeldet('Kategorie gelöscht.');
         }
     }
 
