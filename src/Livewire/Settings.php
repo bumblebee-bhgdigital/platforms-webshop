@@ -3,6 +3,7 @@
 namespace Platform\Webshop\Livewire;
 
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Platform\Webshop\Livewire\Concerns\NutztWerkzeuge;
 use Platform\Webshop\Models\Setting;
@@ -15,10 +16,25 @@ use Platform\Webshop\Support\Money;
  *
  * Mollie-Schlüssel werden nie angezeigt. Ein leeres Feld lässt den
  * gespeicherten Schlüssel, wie er ist.
+ *
+ * Aufbau wie die PausePlus-Einstellungen: Kategorien in der zweiten Leiste,
+ * aber EINE Komponente mit EINEM Speichern. Ein Wechsel der Kategorie ist
+ * ein $set, keine Navigation - Livewire hält auch die gerade nicht
+ * gezeichneten Felder, es geht also keine Eingabe verloren.
  */
 class Settings extends Component
 {
     use NutztWerkzeuge;
+
+    public const KATEGORIEN = [
+        'shop'               => ['label' => 'Shop',               'icon' => 'heroicon-o-globe-alt',   'fehlt' => ['frontend_url']],
+        'zahlung'            => ['label' => 'Zahlung',            'icon' => 'heroicon-o-credit-card', 'fehlt' => ['mollie']],
+        'belege'             => ['label' => 'Belege & Nummern',   'icon' => 'heroicon-o-printer',     'fehlt' => ['issuer.']],
+        'benachrichtigungen' => ['label' => 'Benachrichtigungen', 'icon' => 'heroicon-o-envelope',    'fehlt' => ['mail_channel_id']],
+    ];
+
+    #[Url]
+    public string $tab = 'shop';
 
     public array $form = [];
 
@@ -30,6 +46,9 @@ class Settings extends Component
 
     public function mount(): void
     {
+        if (! isset(self::KATEGORIEN[$this->tab])) {
+            $this->tab = 'shop';
+        }
         $this->laden();
     }
 
@@ -60,6 +79,27 @@ class Settings extends Component
     public function status(): array
     {
         return Darstellung::settings($this->setting);
+    }
+
+    /** Fehlt in dieser Kategorie noch etwas für Bestellungen? */
+    public function fehltIn(string $kategorie): bool
+    {
+        foreach ($this->status['missing'] as $m) {
+            foreach (self::KATEGORIEN[$kategorie]['fehlt'] ?? [] as $praefix) {
+                if (str_starts_with($m, $praefix)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public function updatedTab(): void
+    {
+        if (! isset(self::KATEGORIEN[$this->tab])) {
+            $this->tab = 'shop';
+        }
     }
 
     /** E-Mail-Kanäle (Postmark) aus dem CRM, falls installiert. */
@@ -105,7 +145,7 @@ class Settings extends Component
         if ($this->werkzeug('webshop.settings.PUT', $args, 'settings') !== null) {
             unset($this->setting, $this->status);
             $this->laden();
-            $this->gemeldet('Einstellungen gespeichert.');
+            $this->dispatch('webshop-saved');
         }
     }
 
