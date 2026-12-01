@@ -67,6 +67,14 @@ class ShopOrders extends Component
         if (! in_array($this->ansicht, ['bestellungen', 'produktion', 'lieferliste'], true)) {
             $this->ansicht = 'bestellungen';
         }
+
+        // Vom Dashboard: ?bestellung=ID öffnet sie gleich. Unbekannt oder aus
+        // einer anderen Aktion – dann eben die Liste.
+        if ($id = request()->integer('bestellung')) {
+            if (Order::query()->where('shop_id', $this->shopId)->whereKey($id)->exists()) {
+                $this->openDetail($id);
+            }
+        }
     }
 
     #[Computed]
@@ -80,6 +88,14 @@ class ShopOrders extends Component
     {
         if (! in_array($this->ansicht, ['bestellungen', 'produktion', 'lieferliste'], true)) {
             $this->ansicht = 'bestellungen';
+        }
+
+        // Vom Dashboard: ?bestellung=ID öffnet sie gleich. Unbekannt oder aus
+        // einer anderen Aktion – dann eben die Liste.
+        if ($id = request()->integer('bestellung')) {
+            if (Order::query()->where('shop_id', $this->shopId)->whereKey($id)->exists()) {
+                $this->openDetail($id);
+            }
         }
     }
 

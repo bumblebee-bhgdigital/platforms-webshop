@@ -238,7 +238,7 @@ class ShopSetup extends Component
     public function deleteShop()
     {
         if ($this->werkzeug('webshop.shops.DELETE', ['shop' => $this->shopId], 'status') !== null) {
-            return $this->redirectRoute('webshop.dashboard', navigate: true);
+            return $this->redirectRoute('webshop.shops.index', navigate: true);
         }
     }
 

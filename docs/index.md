@@ -15,7 +15,9 @@ Bis zum **Bestellschluss** der Aktion wird angenommen, danach nicht mehr.
 
 ## Was wo steht
 
-- **Webshop** (Startseite): alle Aktionen mit Termin, Bestellschluss und Anzahl der bezahlten Bestellungen. Ein Klick öffnet die Aktion.
+- **Dashboard** (Startseite): offene Aktionen mit dem nächsten Bestellschluss, neue Bestellungen der letzten 7 Tage, Umsatz im Monat, verfügbare Artikel. Darunter die laufenden Aktionen und die neuesten Bestellungen – ein Klick öffnet sie.
+- **Aktionen**: alle Aktionen mit Termin, Bestellschluss und Anzahl der bezahlten Bestellungen; hier legst du neue an.
+- **Umsatz**: Umsatz im gewählten Zeitraum, nach Monaten, je MwSt-Satz und je Aktion. Gezählt werden bezahlte, nicht stornierte Bestellungen nach dem Tag der Zahlung, abzüglich Teilerstattungen.
 - **Aktion → Bestellungen**: alle Bestellungen, mit Filter und Suche. Ein Klick öffnet die Bestellung.
 - **Aktion → Produktion**: was die Küche je Lieferzeit herstellen muss.
 - **Aktion → Lieferliste**: je Lieferzeit, welcher Stand was bekommt.

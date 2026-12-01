@@ -5,59 +5,71 @@ namespace Platform\Webshop\Livewire;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
-use Platform\Webshop\Livewire\Concerns\NutztWerkzeuge;
+use Platform\Webshop\Enums\OrderStatus;
+use Platform\Webshop\Enums\ShopStatus;
+use Platform\Webshop\Models\Order;
+use Platform\Webshop\Models\Product;
 use Platform\Webshop\Models\Shop;
+use Platform\Webshop\Services\Betrieb\Umsatz;
 
 /**
- * Startseite des Moduls: die Aktionen des Teams.
- *
- * Anlegen und Pflegen laufen über die MCP-Werkzeuge (webshop.*), die
- * Pflegeoberfläche folgt. Ein Klick auf eine Aktion öffnet den Betrieb
- * (Bestellungen, Produktion, Lieferliste).
+ * Startseite des Moduls – aufgebaut wie das Dashboard in PausePlus:
+ * Kennzahlen oben, darunter laufende Aktionen und neueste Bestellungen.
  */
 class Dashboard extends Component
 {
-    use NutztWerkzeuge;
-
-    public bool $showCreate = false;
-
-    public string $newName = '';
-
-    public string $newFirstDay = '';
-
-    public string $newLastDay = '';
-
-    public string $newDeadline = '';
-
-    public function create()
+    protected function teamId(): int
     {
-        if (trim($this->newName) === '' || $this->newFirstDay === '' || $this->newDeadline === '') {
-            $this->addError('create', 'Name, erster Aktionstag und Bestellschluss sind Pflicht.');
-
-            return null;
-        }
-
-        $r = $this->werkzeug('webshop.shops.POST', [
-            'name'              => trim($this->newName),
-            'first_day'         => $this->newFirstDay,
-            'last_day'          => $this->newLastDay ?: $this->newFirstDay,
-            'order_deadline_at' => str_replace('T', ' ', $this->newDeadline),
-        ], 'create');
-
-        if ($r === null) {
-            return null;
-        }
-
-        return $this->redirectRoute('webshop.shops.setup', ['shop' => $r['id']], navigate: true);
+        return (int) auth()->user()->currentTeam->id;
     }
 
+    #[Computed]
+    public function stats(): object
+    {
+        $offen = Shop::query()->where('status', ShopStatus::Open->value)->get();
+
+        $naechsterSchluss = $offen
+            ->map(fn ($s) => $s->orderDeadline())
+            ->filter(fn ($d) => $d && $d->isFuture())
+            ->sort()
+            ->first();
+
+        $monat = Umsatz::fuer($this->teamId(), now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString())->summen();
+
+        return (object) [
+            'open_shops'     => $offen->count(),
+            'next_deadline'  => $naechsterSchluss,
+            'week_orders'    => Order::query()
+                ->where('status', OrderStatus::Confirmed->value)
+                ->where('paid_at', '>=', now()->subDays(7))
+                ->count(),
+            'pending_orders' => Order::query()->where('status', OrderStatus::Pending->value)->count(),
+            'month_revenue'  => $monat->revenue,
+            'active_items'   => Product::query()->where('is_active', true)->count(),
+            'total_items'    => Product::query()->count(),
+        ];
+    }
+
+    /** Was noch läuft oder kommt – Archiviertes nicht. */
     #[Computed]
     public function shops(): Collection
     {
         return Shop::query()
-            ->withCount(['slots', 'products', 'stands', 'accessCodes',
-                'orders as confirmed_orders_count' => fn ($q) => $q->where('status', \Platform\Webshop\Enums\OrderStatus::Confirmed->value)])
-            ->orderByDesc('first_day')
+            ->whereIn('status', [ShopStatus::Draft->value, ShopStatus::Announced->value, ShopStatus::Open->value, ShopStatus::Closed->value])
+            ->withCount(['orders as paid_count' => fn ($q) => $q->where('status', OrderStatus::Confirmed->value)])
+            ->withSum(['orders as paid_sum' => fn ($q) => $q->where('status', OrderStatus::Confirmed->value)], 'total_cents')
+            ->orderBy('first_day')
+            ->limit(8)
+            ->get();
+    }
+
+    #[Computed]
+    public function recentOrders(): Collection
+    {
+        return Order::query()
+            ->with('shop:id,name')
+            ->latest()
+            ->limit(8)
             ->get();
     }
 

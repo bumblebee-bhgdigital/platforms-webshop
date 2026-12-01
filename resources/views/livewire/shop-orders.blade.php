@@ -23,6 +23,7 @@
     <x-slot name="actionbar">
         <x-ui-page-actionbar :breadcrumbs="[
             ['label' => 'Webshop', 'href' => route('webshop.dashboard'), 'icon' => 'shopping-bag'],
+            ['label' => 'Aktionen', 'href' => route('webshop.shops.index')],
             ['label' => $shop->name],
         ]">
             @if ($ansicht !== 'bestellungen')
