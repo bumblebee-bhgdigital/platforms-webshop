@@ -124,51 +124,91 @@
         </x-nx-card>
 
         {{-- ================= Lieferzeiten ================= --}}
+        @php
+            $pill = fn (bool $an) => 'rounded-full px-2.5 py-1 text-xs transition-colors ' . ($an
+                ? 'bg-[color:var(--nx-active)] font-medium text-[color:var(--nx-text)]'
+                : 'text-[color:var(--nx-muted)] hover:bg-[color:var(--nx-hover)]');
+            $chip = 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs';
+            $feld = 'rounded-[6px] border border-[color:var(--nx-line-strong)] bg-[color:var(--nx-surface)] px-2 py-1 text-sm text-[color:var(--nx-text)] focus:border-[color:var(--nx-accent)] focus:outline-none focus:ring-1 focus:ring-[color:var(--nx-accent)]';
+            $nachTag = $this->slots->groupBy(fn ($sl) => $sl->date->toDateString());
+        @endphp
         <x-nx-card flush>
             <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-3">
                 @svg('heroicon-o-clock', 'w-4 h-4 text-[color:var(--nx-muted)]')
                 <h2 class="m-0 text-sm font-semibold text-[color:var(--nx-text)]">Lieferzeiten</h2>
-                <span class="text-xs text-[color:var(--nx-faint)]">{{ $this->slots->count() }}</span>
+                <span class="text-xs text-[color:var(--nx-faint)]">{{ $this->slots->where('is_active', true)->count() }} aktiv</span>
             </div>
+
+            {{-- Je Tag eine Zeile mit den Uhrzeiten als Chips. Klick auf die
+                 Zeit schaltet sie ab/an, das X löscht sie. --}}
             <div class="divide-y divide-[color:var(--nx-line)]">
-                @forelse ($this->slots as $slot)
-                    <div wire:key="slot-{{ $slot->id }}" class="flex items-center gap-3 px-4 py-2">
-                        <span class="w-24 shrink-0 text-sm tabular-nums text-[color:var(--nx-muted)]">{{ $slot->date->format('d.m.Y') }}</span>
-                        <span class="flex-1 text-sm {{ $slot->is_active ? 'text-[color:var(--nx-text)]' : 'text-[color:var(--nx-faint)] line-through' }}">{{ $slot->displayLabel() }}</span>
-                        @if ($slot->capacity)<span class="text-xs text-[color:var(--nx-muted)]">max. {{ $slot->capacity }}</span>@endif
-                        <x-nx-button variant="ghost" wire:click="toggleSlot({{ $slot->id }})">{{ $slot->is_active ? 'Abschalten' : 'Einschalten' }}</x-nx-button>
-                        <x-nx-button variant="ghost" wire:click="deleteSlot({{ $slot->id }})" wire:confirm="Lieferzeit {{ $slot->displayLabel() }} löschen? Bestehende Bestellungen behalten ihre Lieferzeit.">
-                            @svg('heroicon-o-trash', 'w-4 h-4')
-                        </x-nx-button>
+                @forelse ($nachTag as $tag => $liste)
+                    <div wire:key="slot-day-{{ $tag }}" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+                        <span class="w-28 shrink-0 text-sm text-[color:var(--nx-muted)]">{{ \Illuminate\Support\Carbon::parse($tag)->locale('de')->isoFormat('dd, D. MMM') }}</span>
+                        <div class="flex flex-1 flex-wrap items-center gap-1.5">
+                            @foreach ($liste as $slot)
+                                <span wire:key="slot-{{ $slot->id }}" class="{{ $chip }}"
+                                    style="{{ $slot->is_active ? 'background: var(--nx-accent-soft); color: var(--nx-text);' : 'background: var(--nx-bg); color: var(--nx-faint);' }}">
+                                    <button type="button" wire:click="toggleSlot({{ $slot->id }})" class="tabular-nums {{ $slot->is_active ? '' : 'line-through' }}"
+                                        title="{{ $slot->is_active ? 'Abschalten' : 'Einschalten' }}">{{ $slot->displayLabel() }}</button>
+                                    @if ($slot->capacity)<span class="text-[10px] opacity-70">max. {{ $slot->capacity }}</span>@endif
+                                    <button type="button" wire:click="deleteSlot({{ $slot->id }})" wire:confirm="Lieferzeit {{ $slot->displayLabel() }} am {{ $slot->date->format('d.m.') }} löschen? Bestehende Bestellungen behalten ihre Lieferzeit."
+                                        class="ml-0.5 hover:opacity-70" title="Löschen">✕</button>
+                                </span>
+                            @endforeach
+                        </div>
                     </div>
                 @empty
                     <div class="px-4 py-4 text-sm text-[color:var(--nx-muted)]">Noch keine Lieferzeiten.</div>
                 @endforelse
             </div>
-            <form wire:submit="addSlots" class="space-y-3 border-t border-[color:var(--nx-line)] px-4 py-3">
-                <div class="flex flex-wrap items-end gap-3">
-                    <div class="min-w-[200px] flex-1">
-                        <x-nx-input-text name="newTimes" label="Uhrzeiten" size="sm" wire:model="newTimes" placeholder="12:00, 13:00, 14:00" />
-                    </div>
-                    <div class="w-28">
-                        <x-nx-input-text type="number" name="newCapacity" label="max. Lieferungen" size="sm" wire:model="newCapacity" placeholder="unbegrenzt" />
-                    </div>
-                    <x-nx-button type="submit">Anlegen</x-nx-button>
-                </div>
-                @if (count($this->days) > 1)
-                    <div class="flex flex-wrap gap-3">
-                        <span class="text-xs text-[color:var(--nx-muted)]">An welchen Tagen (keiner = alle):</span>
-                        @foreach ($this->days as $tag)
-                            {{-- Roh statt x-nx-input-checkbox: Die Komponente setzt value="1" fest. --}}
-                            <label class="inline-flex items-center gap-2 text-sm text-[color:var(--nx-text)] cursor-pointer">
-                                <input type="checkbox" value="{{ $tag }}" wire:model="newDates" class="h-4 w-4 rounded-[4px] accent-[var(--nx-accent)]" />
-                                <span>{{ \Illuminate\Support\Carbon::parse($tag)->format('d.m.') }}</span>
-                            </label>
+
+            {{-- Anlegen: Uhrzeiten sammeln, Tage wählen, einmal anlegen. --}}
+            <div class="space-y-3 border-t border-[color:var(--nx-line)] px-4 py-3">
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-[color:var(--nx-text)]">Uhrzeiten</label>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        @foreach ($newTimeList as $t)
+                            <span wire:key="new-time-{{ $t }}" class="{{ $chip }}" style="background: var(--nx-accent-soft); color: var(--nx-text);">
+                                <span class="tabular-nums">{{ $t }} Uhr</span>
+                                <button type="button" wire:click="removeTime('{{ $t }}')" class="ml-0.5 hover:opacity-70" title="Entfernen">✕</button>
+                            </span>
                         @endforeach
+                        <input type="time" wire:model="newTime" wire:keydown.enter.prevent="addTime" step="300" class="w-28 {{ $feld }}" />
+                        <x-nx-button wire:click="addTime" title="Uhrzeit hinzufügen">
+                            @svg('heroicon-o-plus', 'w-4 h-4')
+                        </x-nx-button>
+                    </div>
+                </div>
+
+                @if (count($this->days) > 1)
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-[color:var(--nx-text)]">Tage</label>
+                        <div class="flex flex-wrap items-center gap-1">
+                            <button type="button" wire:click="$set('newDates', [])" class="{{ $pill(! $newDates) }}">Alle Tage</button>
+                            @foreach ($this->days as $tag)
+                                <button type="button" wire:key="day-{{ $tag }}" wire:click="toggleDay('{{ $tag }}')" class="{{ $pill(in_array($tag, $newDates, true)) }}">
+                                    {{ \Illuminate\Support\Carbon::parse($tag)->locale('de')->isoFormat('dd, D. MMM') }}
+                                </button>
+                            @endforeach
+                        </div>
                     </div>
                 @endif
+
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="w-40">
+                        <x-nx-input-text type="number" name="newCapacity" label="Höchstens Lieferungen je Zeit" size="sm" wire:model="newCapacity" placeholder="unbegrenzt" />
+                    </div>
+                    @php
+                        $anzahlTage = count($this->days) > 1 ? (count($newDates) ?: count($this->days)) : 1;
+                        $anzahl     = count($newTimeList) * $anzahlTage;
+                    @endphp
+                    <x-nx-button variant="primary" wire:click="addSlots" class="ml-auto" wire:loading.attr="disabled">
+                        {{ $anzahl > 0 ? $anzahl . ' ' . ($anzahl === 1 ? 'Lieferzeit' : 'Lieferzeiten') . ' anlegen' : 'Lieferzeiten anlegen' }}
+                    </x-nx-button>
+                </div>
                 @error('slots')<p class="m-0 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
-            </form>
+            </div>
         </x-nx-card>
 
         {{-- ================= Sortiment ================= --}}
@@ -271,34 +311,83 @@
         </x-nx-card>
 
         {{-- ================= Stände ================= --}}
+        @php
+            $suche = mb_strtolower(trim($standSearch));
+            $staende = $suche === '' ? $this->stands : $this->stands->filter(fn ($st) => str_contains(mb_strtolower($st->number . ' ' . $st->company . ' ' . $st->area), $suche));
+        @endphp
         <x-nx-card flush>
             <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-3">
                 @svg('heroicon-o-map-pin', 'w-4 h-4 text-[color:var(--nx-muted)]')
                 <h2 class="m-0 text-sm font-semibold text-[color:var(--nx-text)]">Stände</h2>
                 <span class="text-xs text-[color:var(--nx-faint)]">{{ $this->stands->where('is_active', true)->count() }} aktiv</span>
+                @if ($this->stands->count() > 8)
+                    <div class="ml-auto w-48">
+                        <x-nx-input-text name="standSearch" size="sm" wire:model.live.debounce.250ms="standSearch" placeholder="Stand suchen" />
+                    </div>
+                @endif
             </div>
-            @if ($this->stands->isNotEmpty())
-                <div class="grid grid-cols-1 divide-y divide-[color:var(--nx-line)] sm:grid-cols-2">
-                    @foreach ($this->stands as $st)
-                        <div wire:key="stand-{{ $st->id }}" class="flex items-center gap-3 px-4 py-1.5 {{ $st->is_active ? '' : 'opacity-50' }}">
-                            <span class="w-14 shrink-0 text-sm font-semibold tabular-nums">{{ $st->number }}</span>
-                            <span class="flex-1 truncate text-sm text-[color:var(--nx-muted)]">{{ $st->company ?? '–' }}@if ($st->area) · {{ $st->area }}@endif @unless ($st->is_active) · inaktiv @endunless</span>
-                            <x-nx-button variant="ghost" wire:click="deleteStand({{ $st->id }})" wire:confirm="Stand {{ $st->number }} löschen?">
-                                @svg('heroicon-o-trash', 'w-4 h-4')
-                            </x-nx-button>
-                        </div>
-                    @endforeach
+
+            {{-- Neu anlegen – wie bei Allergenen: oben eine Zeile. --}}
+            <div class="flex flex-wrap items-end gap-2 border-b border-[color:var(--nx-line)] p-3"
+                x-data x-on:webshop-stand-added.window="$nextTick(() => $refs.nr?.querySelector('input')?.focus())">
+                <div class="w-24" x-ref="nr">
+                    <x-nx-input-text name="newStandNumber" label="Stand" size="sm" wire:model="newStandNumber" wire:keydown.enter="addStand" placeholder="A12" errorKey="newStandNumber" />
                 </div>
-            @endif
-            <form wire:submit="importStands" class="space-y-2 border-t border-[color:var(--nx-line)] px-4 py-3">
-                <x-nx-input-textarea name="standsText" label="Stände einfügen" rows="4" wire:model="standsText"
-                    placeholder="A12; Brautmoden Schmidt&#10;B3; Foto Klick" hint="Eine Zeile je Stand: Nummer; Firma; Bereich (optional). Direkt aus Excel kopiert geht auch." />
-                <div class="flex flex-wrap items-center gap-3">
-                    <x-nx-input-checkbox name="standsReplace" wire:model="standsReplace" label="Liste ersetzen: Stände, die nicht mehr drinstehen, werden abgeschaltet" />
-                    <x-nx-button type="submit" class="ml-auto">Übernehmen</x-nx-button>
+                <div class="min-w-[180px] flex-1">
+                    <x-nx-input-text name="newStandCompany" label="Firma" size="sm" wire:model="newStandCompany" wire:keydown.enter="addStand" placeholder="Brautmoden Schmidt" />
                 </div>
-                @error('stands')<p class="m-0 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
-            </form>
+                <div class="w-36">
+                    <x-nx-input-text name="newStandArea" label="Bereich (optional)" size="sm" wire:model="newStandArea" wire:keydown.enter="addStand" placeholder="Halle A" />
+                </div>
+                <x-nx-button variant="primary" wire:click="addStand">Hinzufügen</x-nx-button>
+            </div>
+
+            <div>
+                @forelse ($staende as $st)
+                    <div wire:key="stand-{{ $st->id }}" class="group flex flex-wrap items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-2 text-sm last:border-0 {{ $st->is_active ? '' : 'opacity-50' }}">
+                        <span class="w-16 shrink-0 font-semibold tabular-nums text-[color:var(--nx-text)]">{{ $st->number }}</span>
+                        @if ($editingStand === $st->id)
+                            <input wire:model="editStandCompany" wire:keydown.enter="updateStand" placeholder="Firma" class="min-w-[160px] flex-1 {{ $feld }}" />
+                            <input wire:model="editStandArea" wire:keydown.enter="updateStand" placeholder="Bereich" class="w-32 {{ $feld }}" />
+                            <x-nx-button variant="primary" wire:click="updateStand">Speichern</x-nx-button>
+                            <x-nx-button variant="ghost" wire:click="$set('editingStand', null)">Abbrechen</x-nx-button>
+                        @else
+                            <span class="min-w-0 flex-1 truncate text-[color:var(--nx-text)]">{{ $st->company ?? '–' }}</span>
+                            @if ($st->area)<span class="text-xs text-[color:var(--nx-muted)]">{{ $st->area }}</span>@endif
+                            @unless ($st->is_active)<x-nx-badge>abgeschaltet</x-nx-badge>@endunless
+                            <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                                <x-nx-button icon variant="ghost" wire:click="editStand({{ $st->id }})" title="Bearbeiten">
+                                    @svg('heroicon-o-pencil', 'w-4 h-4')
+                                </x-nx-button>
+                                <button type="button" wire:click="deleteStand({{ $st->id }})" wire:confirm="Stand {{ $st->number }} löschen?" title="Löschen"
+                                    class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[color:var(--nx-danger)] transition-colors hover:bg-[rgba(224,49,49,.08)]">
+                                    @svg('heroicon-o-trash', 'w-4 h-4')
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+                @empty
+                    <div class="px-4 py-4 text-sm text-[color:var(--nx-muted)]">{{ $suche !== '' ? 'Kein Stand gefunden.' : 'Noch keine Stände.' }}</div>
+                @endforelse
+            </div>
+
+            {{-- Die ganze Liste auf einmal – aufgeklappt nur, wenn man sie braucht. --}}
+            <details class="border-t border-[color:var(--nx-line)]" @if ($errors->has('stands') || trim($standsText) !== '') open @endif>
+                <summary class="flex cursor-pointer items-center gap-2 px-4 py-2.5 text-xs font-medium text-[color:var(--nx-muted)] hover:text-[color:var(--nx-text)]">
+                    @svg('heroicon-o-clipboard-document-list', 'w-4 h-4')
+                    Liste aus Excel einfügen
+                </summary>
+                <form wire:submit="importStands" class="space-y-2 px-4 pb-3">
+                    <x-nx-input-textarea name="standsText" rows="5" wire:model="standsText"
+                        :placeholder="'A12; Brautmoden Schmidt; Halle A' . PHP_EOL . 'B3; Foto Klick'"
+                        hint="Eine Zeile je Stand: Nummer; Firma; Bereich (optional). Spalten direkt aus Excel kopiert gehen auch. Vorhandene Nummern werden aktualisiert." />
+                    <div class="flex flex-wrap items-center gap-3">
+                        <x-nx-input-checkbox name="standsReplace" wire:model="standsReplace" label="Liste ersetzen: Stände, die nicht mehr drinstehen, werden abgeschaltet" />
+                        <x-nx-button type="submit" class="ml-auto">Übernehmen</x-nx-button>
+                    </div>
+                </form>
+            </details>
+            @error('stands')<p class="m-0 px-4 pb-3 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
         </x-nx-card>
 
     </div>

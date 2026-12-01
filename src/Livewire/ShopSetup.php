@@ -33,8 +33,14 @@ class ShopSetup extends Component
     /** Stammdaten */
     public array $form = [];
 
-    /** Neue Lieferzeiten: Uhrzeiten "12:00, 13:00", Tage (leer = alle) */
-    public string $newTimes = '';
+    /**
+     * Neue Lieferzeiten: Uhrzeiten werden einzeln gesammelt (als Chips),
+     * dann für die gewählten Tage auf einmal angelegt. Tage leer = alle.
+     */
+    public string $newTime = '';
+
+    /** @var list<string> "HH:MM", sortiert */
+    public array $newTimeList = [];
 
     public array $newDates = [];
 
@@ -50,10 +56,27 @@ class ShopSetup extends Component
 
     public ?string $newCodeCount = null;
 
-    /** Stände: "A12; Brautmoden Schmidt" je Zeile */
+    /** Stände: "A12; Brautmoden Schmidt" je Zeile (Einfügen aus Excel) */
     public string $standsText = '';
 
     public bool $standsReplace = false;
+
+    /** Ein Stand von Hand */
+    public string $newStandNumber = '';
+
+    public string $newStandCompany = '';
+
+    public string $newStandArea = '';
+
+    /** Stand, der gerade in der Zeile bearbeitet wird */
+    #[Locked]
+    public ?int $editingStand = null;
+
+    public string $editStandCompany = '';
+
+    public string $editStandArea = '';
+
+    public string $standSearch = '';
 
     public function mount(int $shop): void
     {
@@ -244,17 +267,62 @@ class ShopSetup extends Component
 
     // ---------------------------------------------------------------- Lieferzeiten
 
-    public function addSlots(): void
+    /** Uhrzeit aus dem Feld in die Liste – „12“, „12.30“, „1230“ gehen auch. */
+    public function addTime(): void
     {
+        $this->resetErrorBag('slots');
+
+        if (trim($this->newTime) === '') {
+            return;
+        }
+
         try {
-            $zeiten = Eingabe::uhrzeiten($this->newTimes);
+            $zeiten = Eingabe::uhrzeiten($this->newTime);
         } catch (\InvalidArgumentException $e) {
             $this->addError('slots', $e->getMessage());
 
             return;
         }
 
-        $args = ['shop' => $this->shopId, 'times' => $zeiten];
+        $liste = array_values(array_unique([...$this->newTimeList, ...$zeiten]));
+        sort($liste);
+        $this->newTimeList = $liste;
+        $this->newTime = '';
+    }
+
+    public function removeTime(string $zeit): void
+    {
+        $this->newTimeList = array_values(array_diff($this->newTimeList, [$zeit]));
+    }
+
+    public function toggleDay(string $tag): void
+    {
+        if (! in_array($tag, $this->days, true)) {
+            return;
+        }
+
+        $this->newDates = in_array($tag, $this->newDates, true)
+            ? array_values(array_diff($this->newDates, [$tag]))
+            : [...$this->newDates, $tag];
+    }
+
+    public function addSlots(): void
+    {
+        // Was noch im Feld steht, zählt mit – sonst wundert man sich.
+        if (trim($this->newTime) !== '') {
+            $this->addTime();
+            if ($this->getErrorBag()->has('slots')) {
+                return;
+            }
+        }
+
+        if (! $this->newTimeList) {
+            $this->addError('slots', 'Bitte mindestens eine Uhrzeit hinzufügen.');
+
+            return;
+        }
+
+        $args = ['shop' => $this->shopId, 'times' => $this->newTimeList];
 
         if ($this->newDates) {
             $args['dates'] = array_values(array_intersect($this->newDates, $this->days));
@@ -266,8 +334,9 @@ class ShopSetup extends Component
         $r = $this->werkzeug('webshop.slots.bulk.POST', $args, 'slots');
 
         if ($r !== null) {
-            $this->newTimes = '';
+            $this->newTimeList = [];
             $this->newDates = [];
+            $this->newCapacity = null;
             unset($this->slots, $this->openBlockers);
             $this->gemeldet($r['created_count'] . ' Lieferzeit(en) angelegt' . ($r['skipped'] ? ', ' . count($r['skipped']) . ' gab es schon' : '') . '.');
         }
@@ -401,6 +470,57 @@ class ShopSetup extends Component
             }
 
             $this->gemeldet('Stände: ' . $text);
+        }
+    }
+
+    /** Ein Stand von Hand. Gibt es die Nummer schon, werden Firma/Bereich aktualisiert. */
+    public function addStand(): void
+    {
+        $nummer = trim($this->newStandNumber);
+
+        if ($nummer === '') {
+            $this->addError('newStandNumber', 'Bitte eine Standnummer angeben.');
+
+            return;
+        }
+
+        $gabEs = Stand::query()->where('shop_id', $this->shopId)->where('number', $nummer)->exists();
+
+        $r = $this->werkzeug('webshop.stands.bulk.POST', [
+            'shop' => $this->shopId, 'mode' => 'merge',
+            'stands' => [['number' => $nummer, 'company' => trim($this->newStandCompany) ?: null, 'area' => trim($this->newStandArea) ?: null]],
+        ], 'newStandNumber');
+
+        if ($r !== null) {
+            $this->reset('newStandNumber', 'newStandCompany', 'newStandArea');
+            unset($this->stands);
+            $this->gemeldet($gabEs ? "Stand {$nummer} aktualisiert." : "Stand {$nummer} angelegt.");
+            $this->dispatch('webshop-stand-added');
+        }
+    }
+
+    public function editStand(int $id): void
+    {
+        $stand = Stand::query()->where('shop_id', $this->shopId)->findOrFail($id);
+
+        $this->resetErrorBag();
+        $this->editingStand     = $stand->id;
+        $this->editStandCompany = (string) $stand->company;
+        $this->editStandArea    = (string) $stand->area;
+    }
+
+    public function updateStand(): void
+    {
+        $stand = Stand::query()->where('shop_id', $this->shopId)->findOrFail((int) $this->editingStand);
+
+        $r = $this->werkzeug('webshop.stands.bulk.POST', [
+            'shop' => $this->shopId, 'mode' => 'merge',
+            'stands' => [['number' => $stand->number, 'company' => trim($this->editStandCompany) ?: null, 'area' => trim($this->editStandArea) ?: null]],
+        ], 'stands');
+
+        if ($r !== null) {
+            $this->editingStand = null;
+            unset($this->stands);
         }
     }
 
