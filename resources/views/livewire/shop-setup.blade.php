@@ -212,100 +212,211 @@
         </x-nx-card>
 
         {{-- ================= Sortiment ================= --}}
+        @php
+            $alle     = $this->products->keyBy('id');
+            $imShop   = collect($reihenfolge)->filter(fn ($id) => ! empty($assortment[$id]['in']) && $alle->has($id))->map(fn ($id) => $alle[$id]);
+            $katName  = fn ($p) => $p->category?->name ?? 'Ohne Kategorie';
+            $katSort  = fn ($p) => [$p->category?->sort_order ?? PHP_INT_MAX, $p->category?->name ?? ''];
+            $gruppen  = $imShop->groupBy(fn ($p) => $katName($p))->sortBy(fn ($g) => $katSort($g->first()));
+            $q        = mb_strtolower(trim($assortmentSearch));
+            $fehlen   = $alle->filter(fn ($p) => empty($assortment[$p->id]['in']))
+                ->filter(fn ($p) => $q === '' || str_contains(mb_strtolower($p->name . ' ' . $p->size_label . ' ' . $katName($p)), $q))
+                ->groupBy(fn ($p) => $katName($p))->sortBy(fn ($g) => $katSort($g->first()));
+            $euro     = fn (int $c) => number_format($c / 100, 2, ',', '.') . ' €';
+        @endphp
         <x-nx-card flush>
             <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-3">
                 @svg('heroicon-o-squares-2x2', 'w-4 h-4 text-[color:var(--nx-muted)]')
                 <h2 class="m-0 text-sm font-semibold text-[color:var(--nx-text)]">Sortiment</h2>
-                <span class="text-xs text-[color:var(--nx-faint)]">{{ collect($assortment)->where('in', true)->count() }} von {{ $this->products->count() }} Artikeln</span>
+                <span class="text-xs text-[color:var(--nx-faint)]">{{ $imShop->count() }} von {{ $alle->count() }} Artikeln</span>
+                {{-- Jede Änderung wird sofort gespeichert; die Rückmeldung steht hier. --}}
+                <span x-data="{ show: false, t: null }"
+                    x-on:webshop-saved.window="show = true; clearTimeout(t); t = setTimeout(() => show = false, 2000)"
+                    x-show="show" x-transition.opacity style="display: none; color: var(--nx-success);"
+                    class="flex items-center gap-1 text-xs">@svg('heroicon-o-check-circle', 'w-4 h-4') Gespeichert</span>
                 <a href="{{ route('webshop.products') }}" wire:navigate class="ml-auto text-xs text-[color:var(--nx-muted)] hover:text-[color:var(--nx-text)]">Artikel pflegen →</a>
             </div>
-            @if ($this->products->isEmpty())
-                <div class="px-4 py-4 text-sm text-[color:var(--nx-muted)]">Es gibt noch keine Artikel. Zuerst unter „Artikel“ anlegen.</div>
+
+            @error('assortment')
+                <div class="border-b border-[color:var(--nx-line)] px-4 py-2 text-xs text-[color:var(--nx-danger)]">{{ $message }}</div>
+            @enderror
+
+            {{-- Im Shop: nach Kategorie wie auf der Bestellseite. --}}
+            @if ($imShop->isEmpty())
+                <div class="px-4 py-4 text-sm text-[color:var(--nx-muted)]">Noch nichts im Sortiment. Unten Artikel hinzufügen.</div>
             @else
-                <x-nx-table>
-                    <x-nx-table-header>
-                        <x-nx-table-header-cell>Im Shop</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Artikel</x-nx-table-header-cell>
-                        <x-nx-table-header-cell align="right">Preis</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Abweichender Preis</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Höchstmenge</x-nx-table-header-cell>
-                        <x-nx-table-header-cell>Aktiv</x-nx-table-header-cell>
-                    </x-nx-table-header>
-                    <x-nx-table-body>
-                        @foreach ($this->products as $p)
-                            <tr wire:key="as-{{ $p->id }}" class="border-b border-[color:var(--nx-line)] last:border-0 {{ $p->is_active ? '' : 'opacity-50' }}">
-                                <td class="px-3 py-2"><input type="checkbox" wire:model.live="assortment.{{ $p->id }}.in" class="h-4 w-4 rounded-[4px] accent-[var(--nx-accent)]" /></td>
-                                <td class="px-3 py-2 text-sm">
-                                    <span class="font-medium text-[color:var(--nx-text)]">{{ $p->name }}</span>
-                                    @if ($p->size_label)<span class="text-xs text-[color:var(--nx-faint)]"> · {{ $p->size_label }}</span>@endif
-                                    <span class="block text-xs text-[color:var(--nx-faint)]">
-                                        {{ $p->category?->name ?? 'ohne Kategorie' }}@if ($p->variants->isNotEmpty()) · {{ $p->variants->pluck('name')->join(', ') }}@endif
-                                        @unless ($p->is_active) · Artikel ist abgeschaltet @endunless
-                                    </span>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-2 text-right text-sm tabular-nums text-[color:var(--nx-muted)]">{{ \Platform\Webshop\Support\Money::format($p->price_cents) }}</td>
-                                @if ($assortment[$p->id]['in'] ?? false)
-                                    <td class="px-3 py-2"><div class="w-24"><x-nx-input-text name="assortment.{{ $p->id }}.price" size="sm" wire:model="assortment.{{ $p->id }}.price" placeholder="wie Artikel" /></div></td>
-                                    <td class="px-3 py-2"><div class="w-20"><x-nx-input-text type="number" name="assortment.{{ $p->id }}.max_quantity" size="sm" wire:model="assortment.{{ $p->id }}.max_quantity" placeholder="–" /></div></td>
-                                    <td class="px-3 py-2"><input type="checkbox" wire:model="assortment.{{ $p->id }}.is_active" class="h-4 w-4 rounded-[4px] accent-[var(--nx-accent)]" /></td>
+                @foreach ($gruppen as $kat => $produkte)
+                    <div wire:key="as-kat-{{ md5($kat) }}">
+                        <div class="border-b border-[color:var(--nx-line)] bg-[color:var(--nx-bg)] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[color:var(--nx-muted)]">{{ $kat }}</div>
+                        @foreach ($produkte as $p)
+                            @php $a = $assortment[$p->id]; $an = (bool) ($a['is_active'] ?? true); @endphp
+                            <div wire:key="as-{{ $p->id }}" class="group flex flex-wrap items-center gap-3 border-b border-[color:var(--nx-line)] px-4 py-2 transition-colors hover:bg-[color:var(--nx-hover)]">
+                                @if ($p->image_context_file_id && $p->imageFile)
+                                    <img src="{{ $p->imageUrl('thumbnail_1_1') }}" alt="" class="h-10 w-10 shrink-0 rounded-[8px] object-cover {{ $an ? '' : 'opacity-40' }}" />
                                 @else
-                                    <td colspan="3"></td>
+                                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-[color:var(--nx-bg)] text-[color:var(--nx-faint)]">@svg('heroicon-o-photo', 'w-4 h-4 opacity-40')</div>
                                 @endif
-                            </tr>
+                                <div class="min-w-0 flex-1 {{ $an ? '' : 'opacity-50' }}">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="text-sm font-medium text-[color:var(--nx-text)]">{{ $p->name }}</span>
+                                        @if ($p->size_label)<span class="text-xs text-[color:var(--nx-muted)]">{{ $p->size_label }}</span>@endif
+                                        @unless ($an)<x-nx-badge>ausgeblendet</x-nx-badge>@endunless
+                                        @unless ($p->is_active)<x-nx-badge variant="warning">Artikel nicht verfügbar</x-nx-badge>@endunless
+                                    </div>
+                                    @if ($p->variants->isNotEmpty())
+                                        <p class="m-0 mt-0.5 text-xs text-[color:var(--nx-muted)]">{{ $p->variants->pluck('name')->join(', ') }}</p>
+                                    @endif
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <div class="w-24" title="Preis in dieser Aktion – leer = Artikelpreis">
+                                        <x-nx-input-text name="assortment.{{ $p->id }}.price" size="sm" wire:model.blur="assortment.{{ $p->id }}.price" :placeholder="$euro($p->price_cents)" />
+                                    </div>
+                                    <div class="w-20" title="Höchstmenge je Bestellung – leer = unbegrenzt">
+                                        <x-nx-input-text type="number" name="assortment.{{ $p->id }}.max_quantity" size="sm" wire:model.blur="assortment.{{ $p->id }}.max_quantity" placeholder="max." />
+                                    </div>
+                                    <x-nx-button wire:click="toggleInShop({{ $p->id }})">{{ $an ? 'Ausblenden' : 'Einblenden' }}</x-nx-button>
+                                    <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                                        <x-nx-button icon variant="ghost" wire:click="move({{ $p->id }}, -1)" title="Nach oben">@svg('heroicon-o-chevron-up', 'w-4 h-4')</x-nx-button>
+                                        <x-nx-button icon variant="ghost" wire:click="move({{ $p->id }}, 1)" title="Nach unten">@svg('heroicon-o-chevron-down', 'w-4 h-4')</x-nx-button>
+                                        <button type="button" wire:click="removeFromShop({{ $p->id }})" title="Aus dem Sortiment nehmen"
+                                            class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[color:var(--nx-danger)] transition-colors hover:bg-[rgba(224,49,49,.08)]">
+                                            @svg('heroicon-o-x-mark', 'w-4 h-4')
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         @endforeach
-                    </x-nx-table-body>
-                </x-nx-table>
-                <div class="flex items-center justify-end gap-3 border-t border-[color:var(--nx-line)] px-4 py-3">
-                    @error('assortment')<p class="m-0 mr-auto text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
-                    <span class="text-xs text-[color:var(--nx-faint)]">Reihenfolge im Shop wie in dieser Liste. Preise in Euro, z. B. 3,50.</span>
-                    <x-nx-button variant="primary" wire:click="saveAssortment" wire:loading.attr="disabled">Sortiment speichern</x-nx-button>
-                </div>
+                    </div>
+                @endforeach
+                <p class="m-0 border-b border-[color:var(--nx-line)] px-4 py-2 text-[11px] text-[color:var(--nx-faint)]">
+                    Preis leer = Artikelpreis, Höchstmenge leer = unbegrenzt. Änderungen werden beim Verlassen des Feldes gespeichert.
+                </p>
             @endif
+
+            {{-- Hinzufügen --}}
+            <div class="px-4 py-3">
+                <div class="mb-2 flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-medium text-[color:var(--nx-text)]">Artikel hinzufügen</span>
+                    @if ($alle->count() > 8)
+                        <div class="ml-auto w-48">
+                            <x-nx-input-text name="assortmentSearch" size="sm" wire:model.live.debounce.250ms="assortmentSearch" placeholder="Artikel suchen" />
+                        </div>
+                    @endif
+                </div>
+                @if ($alle->isEmpty())
+                    <p class="m-0 text-xs text-[color:var(--nx-muted)]">Es gibt noch keine Artikel. Zuerst unter <a href="{{ route('webshop.products') }}" wire:navigate class="underline">Artikel</a> anlegen.</p>
+                @elseif ($fehlen->isEmpty())
+                    <p class="m-0 text-xs text-[color:var(--nx-muted)]">{{ $q !== '' ? 'Kein Artikel gefunden.' : 'Alle Artikel sind im Sortiment.' }}</p>
+                @else
+                    <div class="space-y-2">
+                        @foreach ($fehlen as $kat => $produkte)
+                            <div wire:key="add-kat-{{ md5($kat) }}" class="flex flex-wrap items-center gap-1.5">
+                                <span class="w-28 shrink-0 text-xs text-[color:var(--nx-muted)]">{{ $kat }}</span>
+                                @foreach ($produkte as $p)
+                                    <button type="button" wire:key="add-{{ $p->id }}" wire:click="addToShop({{ $p->id }})"
+                                        class="inline-flex items-center gap-1 rounded-full border border-[color:var(--nx-line-strong)] px-2 py-0.5 text-xs text-[color:var(--nx-text)] transition-colors hover:border-[color:var(--nx-accent)] hover:bg-[color:var(--nx-hover)] {{ $p->is_active ? '' : 'opacity-50' }}">
+                                        @svg('heroicon-o-plus', 'w-3.5 h-3.5') {{ $p->name }}@if ($p->size_label) <span class="text-[color:var(--nx-faint)]">{{ $p->size_label }}</span>@endif
+                                    </button>
+                                @endforeach
+                                @if ($produkte->count() > 1)
+                                    <button type="button" wire:click="addCategory({{ (int) $produkte->first()->category_id }})"
+                                        class="text-xs text-[color:var(--nx-muted)] underline hover:text-[color:var(--nx-text)]">alle</button>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
         </x-nx-card>
 
         {{-- ================= Zugangscodes ================= --}}
+        @php
+            $codeStatus = fn ($c) => match ($c->blocker()) {
+                'revoked'       => ['gesperrt', 'danger'],
+                'not_yet_valid' => ['noch nicht gültig', 'warning'],
+                'expired'       => ['abgelaufen', 'neutral'],
+                'used_up'       => ['verbraucht', 'neutral'],
+                default         => ['aktiv', 'success'],
+            };
+            $sammel  = $this->codes->filter(fn ($c) => $c->isShared());
+            $einzeln = $this->codes->reject(fn ($c) => $c->isShared());
+        @endphp
         <x-nx-card flush>
             <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] px-4 py-3">
                 @svg('heroicon-o-key', 'w-4 h-4 text-[color:var(--nx-muted)]')
                 <h2 class="m-0 text-sm font-semibold text-[color:var(--nx-text)]">Zugangscodes</h2>
-                <span class="text-xs text-[color:var(--nx-faint)]">{{ $this->codes->count() }}</span>
+                <span class="text-xs text-[color:var(--nx-faint)]">{{ $this->codes->filter(fn ($c) => $c->isUsable())->count() }} aktiv</span>
             </div>
-            <div class="divide-y divide-[color:var(--nx-line)]">
-                @forelse ($this->codes as $c)
-                    <div wire:key="code-{{ $c->id }}" class="flex flex-wrap items-center gap-3 px-4 py-2">
-                        <span class="font-mono text-sm font-semibold {{ $c->isUsable() ? 'text-[color:var(--nx-text)]' : 'text-[color:var(--nx-faint)] line-through' }}">{{ $c->code }}</span>
-                        <x-nx-badge>{{ $c->isShared() ? 'Sammelcode' : 'Einzelcode' }}</x-nx-badge>
-                        <span class="flex-1 text-xs text-[color:var(--nx-muted)]">
-                            {{ $c->label }}
-                            · {{ $c->used_count }} benutzt{{ $c->max_uses ? ' von ' . $c->max_uses : '' }}
-                            @if ($c->revoked_at) · gesperrt @endif
-                        </span>
-                        <x-nx-button variant="ghost" wire:click="toggleCode({{ $c->id }})">{{ $c->revoked_at ? 'Entsperren' : 'Sperren' }}</x-nx-button>
-                        @if ($c->used_count === 0)
-                            <x-nx-button variant="ghost" wire:click="deleteCode({{ $c->id }})" wire:confirm="Code {{ $c->code }} löschen?">
-                                @svg('heroicon-o-trash', 'w-4 h-4')
-                            </x-nx-button>
-                        @endif
-                    </div>
-                @empty
-                    <div class="px-4 py-4 text-sm text-[color:var(--nx-muted)]">Noch kein Code. Ohne Code kommt niemand in den Shop.</div>
-                @endforelse
-            </div>
-            <form wire:submit="addCode" class="space-y-2 border-t border-[color:var(--nx-line)] px-4 py-3">
-                <div class="flex flex-wrap items-end gap-3">
-                    <div class="w-44">
-                        <x-nx-input-text name="newCode" label="Sammelcode" size="sm" wire:model="newCode" placeholder="z. B. HERA2027" />
-                    </div>
-                    <span class="pb-2 text-xs text-[color:var(--nx-faint)]">oder</span>
-                    <div class="w-32">
-                        <x-nx-input-text type="number" name="newCodeCount" label="Einzelcodes" size="sm" wire:model="newCodeCount" placeholder="Anzahl" />
-                    </div>
-                    <div class="min-w-[160px] flex-1">
-                        <x-nx-input-text name="newCodeLabel" label="Bezeichnung (intern)" size="sm" wire:model="newCodeLabel" />
-                    </div>
-                    <x-nx-button type="submit">Anlegen</x-nx-button>
+
+            @foreach ([[$sammel, 'Sammelcode'], [$einzeln, 'Einzelcode']] as [$liste, $art])
+                @if ($liste->isNotEmpty())
+                    @if ($art === 'Einzelcode')
+                        <div class="flex items-center gap-2 border-b border-[color:var(--nx-line)] bg-[color:var(--nx-bg)] px-4 py-1.5">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--nx-muted)]">Einzelcodes · {{ $liste->count() }}</span>
+                            <button type="button" class="ml-auto text-xs text-[color:var(--nx-muted)] underline hover:text-[color:var(--nx-text)]"
+                                x-data="{ ok: false }" x-on:click="navigator.clipboard?.writeText(@js($liste->filter(fn ($c) => $c->isUsable())->pluck('code')->implode("\n"))); ok = true; setTimeout(() => ok = false, 1500)"
+                                x-text="ok ? 'kopiert' : 'freie Codes kopieren'">freie Codes kopieren</button>
+                        </div>
+                    @endif
+                    @foreach ($liste as $c)
+                        @php [$stLabel, $stVariant] = $codeStatus($c); @endphp
+                        <div wire:key="code-{{ $c->id }}" class="group flex flex-wrap items-center gap-3 border-b border-[color:var(--nx-line)] px-4 py-2.5">
+                            <span x-data="{ ok: false }" x-on:click="navigator.clipboard?.writeText(@js($c->code)); ok = true; setTimeout(() => ok = false, 1500)"
+                                class="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] bg-[color:var(--nx-bg)] px-2 py-1 font-mono text-sm font-semibold tracking-wide text-[color:var(--nx-text)] hover:bg-[color:var(--nx-active)]"
+                                title="Kopieren">
+                                {{ $c->code }}
+                                <span x-show="! ok" class="text-[color:var(--nx-faint)]">@svg('heroicon-o-clipboard-document', 'w-3.5 h-3.5')</span>
+                                <span x-show="ok" x-cloak style="color: var(--nx-success);">@svg('heroicon-o-check', 'w-3.5 h-3.5')</span>
+                            </span>
+                            <x-nx-badge :variant="$stVariant">{{ $stLabel }}</x-nx-badge>
+                            <span class="min-w-0 flex-1 text-xs text-[color:var(--nx-muted)]">
+                                @if ($c->label){{ $c->label }} · @endif
+                                {{ $c->isShared() ? $c->used_count . '× benutzt' : $c->used_count . ' von ' . $c->max_uses . ' benutzt' }}
+                            </span>
+                            <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                                <x-nx-button variant="ghost" wire:click="toggleCode({{ $c->id }})">{{ $c->revoked_at ? 'Entsperren' : 'Sperren' }}</x-nx-button>
+                                @if ($c->used_count === 0)
+                                    <button type="button" wire:click="deleteCode({{ $c->id }})" wire:confirm="Code {{ $c->code }} löschen?" title="Löschen"
+                                        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-[color:var(--nx-danger)] transition-colors hover:bg-[rgba(224,49,49,.08)]">
+                                        @svg('heroicon-o-trash', 'w-4 h-4')
+                                    </button>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                @endif
+            @endforeach
+
+            @if ($this->codes->isEmpty())
+                <div class="border-b border-[color:var(--nx-line)] px-4 py-4 text-sm text-[color:var(--nx-muted)]">Noch kein Code. Ohne Code kommt niemand in den Shop.</div>
+            @endif
+
+            {{-- Anlegen: erst die Art wählen, dann nur die passenden Felder. --}}
+            <form wire:submit="addCode" class="space-y-3 px-4 py-3">
+                <div class="flex flex-wrap items-center gap-1">
+                    @foreach (['shared' => 'Sammelcode', 'single' => 'Einzelcodes'] as $m => $l)
+                        <button type="button" wire:click="$set('codeMode', '{{ $m }}')"
+                            class="rounded-full px-2.5 py-1 text-xs transition-colors {{ $codeMode === $m ? 'bg-[color:var(--nx-active)] font-medium text-[color:var(--nx-text)]' : 'text-[color:var(--nx-muted)] hover:bg-[color:var(--nx-hover)]' }}">{{ $l }}</button>
+                    @endforeach
+                    <span class="ml-2 text-[11px] text-[color:var(--nx-faint)]">
+                        {{ $codeMode === 'shared' ? 'Ein Code für alle, beliebig oft nutzbar – z. B. für alle Aussteller.' : 'Zufällige Codes, jeder gilt einmal – z. B. zum Verschicken an einzelne Kunden.' }}
+                    </span>
                 </div>
-                <p class="m-0 text-xs text-[color:var(--nx-faint)]">Ein Sammelcode gilt für alle und beliebig oft. Einzelcodes werden zufällig erzeugt und gelten je einmal.</p>
+                <div class="flex flex-wrap items-end gap-3">
+                    @if ($codeMode === 'shared')
+                        <div class="w-44">
+                            <x-nx-input-text name="newCode" label="Code" size="sm" wire:model="newCode" placeholder="HERA2027" />
+                        </div>
+                    @else
+                        <div class="w-28">
+                            <x-nx-input-text type="number" name="newCodeCount" label="Anzahl" size="sm" wire:model="newCodeCount" placeholder="z. B. 20" />
+                        </div>
+                    @endif
+                    <div class="min-w-[160px] flex-1">
+                        <x-nx-input-text name="newCodeLabel" label="Bezeichnung (nur intern)" size="sm" wire:model="newCodeLabel" placeholder="z. B. Aussteller HERA" />
+                    </div>
+                    <x-nx-button variant="primary" type="submit">{{ $codeMode === 'shared' ? 'Code anlegen' : 'Codes erzeugen' }}</x-nx-button>
+                </div>
                 @error('codes')<p class="m-0 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
             </form>
         </x-nx-card>

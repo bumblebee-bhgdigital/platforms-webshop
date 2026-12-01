@@ -49,6 +49,15 @@ class ShopSetup extends Component
     /** Sortiment: product_id => [in, price, max_quantity, is_active] */
     public array $assortment = [];
 
+    /** Reihenfolge der Artikel im Shop (product_id) */
+    public array $reihenfolge = [];
+
+    /** Suche in „Artikel hinzufügen“ */
+    public string $assortmentSearch = '';
+
+    /** Neue Codes: 'shared' (Sammelcode) | 'single' (Einzelcodes) */
+    public string $codeMode = 'shared';
+
     /** Zugangscodes */
     public string $newCode = '';
 
@@ -128,6 +137,8 @@ class ShopSetup extends Component
                 'is_active'    => $pivot ? (bool) $pivot->is_active : true,
             ];
         }
+
+        $this->reihenfolge = $imShop->sortBy(fn ($p) => (int) $p->pivot->sort_order)->keys()->map(fn ($id) => (int) $id)->values()->all();
     }
 
     /** Alle Produkte des Teams – Sortimentsreihenfolge zuerst, dann nach Kategorie. */
@@ -136,9 +147,11 @@ class ShopSetup extends Component
     {
         $reihenfolge = $this->shop->products()->get()->mapWithKeys(fn ($p) => [$p->id => (int) $p->pivot->sort_order]);
 
-        return Product::query()
-            ->with(['category', 'variants'])
-            ->get()
+        $alle = Product::query()->with(['category', 'variants'])->get();
+        // Bilder nur für Artikel, die eins haben – sonst eine leere Abfrage.
+        $alle->filter(fn ($p) => $p->image_context_file_id)->load('imageFile.variants');
+
+        return $alle
             ->sortBy(fn ($p) => [
                 $reihenfolge->has($p->id) ? 0 : 1,
                 $reihenfolge[$p->id] ?? 0,
@@ -362,13 +375,19 @@ class ShopSetup extends Component
 
     // ---------------------------------------------------------------- Sortiment
 
-    public function saveAssortment(): void
+    /**
+     * Jede Änderung wird sofort gespeichert – als ganze Liste (replace) mit
+     * fester Reihenfolge. Das Werkzeug überschreibt bei „merge“ alle Felder
+     * eines Eintrags; die ganze Liste zu schicken ist die eine Fassung, bei
+     * der nichts halb übernommen wird.
+     */
+    protected function sortimentSpeichern(?string $meldung = null): bool
     {
         $items = [];
+        $namen = $this->products->keyBy('id');
 
-        foreach ($this->products as $p) {
-            $a = $this->assortment[$p->id] ?? null;
-
+        foreach ($this->reihenfolge as $i => $pid) {
+            $a = $this->assortment[$pid] ?? null;
             if (! $a || empty($a['in'])) {
                 continue;
             }
@@ -377,25 +396,120 @@ class ShopSetup extends Component
             $max   = trim((string) ($a['max_quantity'] ?? ''));
 
             if ($max !== '' && (! ctype_digit($max) || (int) $max < 1)) {
-                $this->addError('assortment', "Höchstmenge bei „{$p->name}“ muss eine ganze Zahl ab 1 sein.");
+                $this->addError('assortment', 'Höchstmenge bei „' . ($namen[$pid]->name ?? $pid) . '“ muss eine ganze Zahl ab 1 sein.');
 
-                return;
+                return false;
             }
 
             $items[] = [
-                'product_id'   => $p->id,
+                'product_id'   => (int) $pid,
                 'price'        => $preis === '' ? null : $preis,
                 'max_quantity' => $max === '' ? null : (int) $max,
+                'sort_order'   => $i,
                 'is_active'    => (bool) ($a['is_active'] ?? true),
             ];
         }
 
+        $this->resetErrorBag('assortment');
         $r = $this->werkzeug('webshop.shops.products.PUT', ['shop' => $this->shopId, 'mode' => 'replace', 'items' => $items], 'assortment');
 
-        if ($r !== null) {
-            unset($this->products, $this->openBlockers);
-            $this->sortimentLaden();
-            $this->gemeldet('Sortiment gespeichert: ' . count($items) . ' Produkte.');
+        if ($r === null) {
+            return false;
+        }
+
+        unset($this->openBlockers);
+        if ($meldung) {
+            $this->dispatch('webshop-saved', text: $meldung);
+        }
+
+        return true;
+    }
+
+    /** Für das alte „Sortiment speichern“ und MCP-ähnliche Aufrufe. */
+    public function saveAssortment(): void
+    {
+        if ($this->sortimentSpeichern()) {
+            $this->gemeldet('Sortiment gespeichert.');
+        }
+    }
+
+    public function addToShop(int $pid): void
+    {
+        $this->hinein([$pid]);
+    }
+
+    /** Alle Artikel einer Kategorie (0 = ohne Kategorie), die noch fehlen. */
+    public function addCategory(int $categoryId): void
+    {
+        $ids = $this->products
+            ->filter(fn ($p) => (int) $p->category_id === $categoryId && empty($this->assortment[$p->id]['in']))
+            ->pluck('id')->all();
+
+        $this->hinein($ids);
+    }
+
+    protected function hinein(array $ids): void
+    {
+        foreach ($ids as $pid) {
+            if (! isset($this->assortment[$pid])) {
+                continue;
+            }
+            $this->assortment[$pid]['in'] = true;
+            if (! in_array($pid, $this->reihenfolge, true)) {
+                $this->reihenfolge[] = (int) $pid;
+            }
+        }
+
+        $this->sortimentSpeichern();
+    }
+
+    public function removeFromShop(int $pid): void
+    {
+        if (isset($this->assortment[$pid])) {
+            $this->assortment[$pid]['in'] = false;
+            $this->assortment[$pid]['price'] = '';
+            $this->assortment[$pid]['max_quantity'] = '';
+            $this->assortment[$pid]['is_active'] = true;
+        }
+        $this->reihenfolge = array_values(array_diff($this->reihenfolge, [$pid]));
+
+        $this->sortimentSpeichern();
+    }
+
+    public function toggleInShop(int $pid): void
+    {
+        if (! empty($this->assortment[$pid]['in'])) {
+            $this->assortment[$pid]['is_active'] = ! ($this->assortment[$pid]['is_active'] ?? true);
+            $this->sortimentSpeichern();
+        }
+    }
+
+    /** Hoch/runter – innerhalb der Kategorie, denn so zeigt der Shop sie. */
+    public function move(int $pid, int $richtung): void
+    {
+        $kat   = $this->products->keyBy('id')->map(fn ($p) => (int) $p->category_id);
+        $liste = array_values(array_filter($this->reihenfolge, fn ($id) => ($kat[$id] ?? 0) === ($kat[$pid] ?? 0)));
+        $pos   = array_search($pid, $liste, true);
+        $ziel  = $pos === false ? false : $pos + ($richtung < 0 ? -1 : 1);
+
+        if ($ziel === false || ! isset($liste[$ziel])) {
+            return;
+        }
+
+        $a = array_search($liste[$pos], $this->reihenfolge, true);
+        $b = array_search($liste[$ziel], $this->reihenfolge, true);
+        [$this->reihenfolge[$a], $this->reihenfolge[$b]] = [$this->reihenfolge[$b], $this->reihenfolge[$a]];
+
+        $this->sortimentSpeichern();
+    }
+
+    /** Preis oder Höchstmenge geändert (beim Verlassen des Feldes). */
+    public function updatedAssortment($value, $key): void
+    {
+        [$pid, $feld] = array_pad(explode('.', (string) $key, 2), 2, null);
+
+        if (in_array($feld, ['price', 'max_quantity'], true) && ! empty($this->assortment[$pid]['in'])) {
+            $this->sortimentSpeichern('Gespeichert');
         }
     }
 
@@ -405,12 +519,17 @@ class ShopSetup extends Component
     {
         $args = ['shop' => $this->shopId, 'label' => trim($this->newCodeLabel) ?: null];
 
-        if ($this->newCodeCount !== null && $this->newCodeCount !== '') {
+        if ($this->codeMode === 'single') {
+            if ($this->newCodeCount === null || $this->newCodeCount === '' || (int) $this->newCodeCount < 1) {
+                $this->addError('codes', 'Bitte angeben, wie viele Einzelcodes erzeugt werden sollen.');
+
+                return;
+            }
             $args['count'] = (int) $this->newCodeCount;
         } elseif (trim($this->newCode) !== '') {
-            $args['code'] = trim($this->newCode);
+            $args['code'] = mb_strtoupper(trim($this->newCode));
         } else {
-            $this->addError('codes', 'Entweder einen Code eintragen (Sammelcode) oder eine Anzahl Einzelcodes.');
+            $this->addError('codes', 'Bitte einen Code eintragen, z. B. HERA2027.');
 
             return;
         }
